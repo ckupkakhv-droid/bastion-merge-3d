@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>БАСТИОН: СЛИЯНИЕ И БОЙ</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%8F%B0%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="ftxt"></div>
+
+  <div id="boot">
+    <div class="boot-logo">🏰</div>
+    <div class="boot-title">БАСТИОН</div>
+    <div class="boot-sub">СЛИЯНИЕ И БОЙ</div>
+    <div class="boot-bar"><i></i></div>
+  </div>
+
+  <div id="hud">
+    <div id="top">
+      <div class="row res">
+        <div class="chip gold"><span class="ic">🪙</span><b id="gold">0</b></div>
+        <div class="chip cry"><span class="ic">💎</span><b id="cry">0</b></div>
+        <div class="chip dust" id="dustChip"><span class="ic">✨</span><b id="dust">0</b></div>
+        <button class="chip perk" id="perkChip"><span class="ic">🃏</span><b id="perkN">0</b></button>
+        <div class="sp"></div>
+        <button class="chip icon" id="mute" aria-label="Звук">🔊</button>
+      </div>
+      <div class="wavecard">
+        <div class="wv-em"><span>🛡️</span></div>
+        <div class="wv-l">
+          <div class="wv-title"><span id="waveNum">Волна 1</span><span class="diff" id="diffTag"></span></div>
+          <div class="wv-biome" id="biomeName">🌲 Изумрудные рубежи</div>
+        </div>
+        <div class="wv-r">
+          <div class="bar wave"><i id="waveBar"></i></div>
+          <div class="bar hp"><i id="hpBar"></i><span id="hpTxt">100</span></div>
+        </div>
+      </div>
+      <div class="goal" id="goal">
+        <div class="goal-ic" id="goalIc">🎯</div>
+        <div class="goal-mid">
+          <div class="goal-t"><span class="goal-k">ДАЛЕЕ</span> <span id="goalTxt">…</span></div>
+          <div class="bar goalbar"><i id="goalBar"></i></div>
+        </div>
+        <div class="goal-w" id="goalW">5</div>
+      </div>
+      <div class="bossbar" id="bossBar"><div class="bb-name" id="bossName">БОСС</div><div class="bar boss"><i id="bossHp"></i><b class="bb-sh" id="bossSh"></b></div></div>
+      <div class="raidhud" id="raidHud"></div>
+      <div class="events" id="events"></div>
+    </div>
+
+    <button class="gdrop" id="gdrop"><span class="gd-ic">🎁</span><span class="gd-tx"><b>Золотой груз</b><small id="gdS">25 с</small></span><i class="gd-bar"><u id="gdB"></u></i></button>
+
+    <div id="leftCol">
+      <button class="adbtn mega" id="btnMega"><span class="ab-ic">🎁</span><span class="ab-t">ЯЩИК</span><span class="ab-tv">AD</span><span class="ab-cd" id="megaCd"></span></button>
+      <button class="adbtn turbo" id="btnTurbo"><span class="ab-ic">⚡</span><span class="ab-t">ТУРБО</span><span class="ab-tv">AD</span><span class="ab-cd" id="turboCd"></span></button>
+      <button class="adbtn amerge" id="btnAMerge"><span class="ab-ic">♻️</span><span class="ab-t">АВТО</span><span class="ab-tv">AD</span><span class="ab-cd" id="amCd"></span></button>
+      <div class="loyal" id="loyal" title="Бонус за рекламу"><div class="ly-t">📺 <b id="loyalLvl">0</b></div><div class="bar ly"><i id="loyalBar"></i></div></div>
+    </div>
+
+    <div id="rightCol">
+      <button class="skill" id="skOrbital" data-skill="orbital"><span>☄️</span><i class="cdm"></i></button>
+      <button class="skill" id="skStasis" data-skill="stasis"><span>🧊</span><i class="cdm"></i></button>
+      <button class="skill" id="skRush" data-skill="rush"><span>🤑</span><i class="cdm"></i></button>
+    </div>
+
+    <div id="hint" class="hint"></div>
+    <div id="bossCue" class="bosscue">👆 ТАПНИ ПО БОССУ!</div>
+
+    <div id="bottom">
+      <div class="spawnrow">
+        <div class="autos" id="autos">
+          <button class="tog" id="togSpawn">🤖<small>Призыв</small></button>
+          <button class="tog" id="togMerge">♻️<small>Слияние</small></button>
+          <button class="tog" id="togCast">🧠<small>Навыки</small></button>
+        </div>
+        <div class="fever" id="fever"><i id="feverBar"></i><span id="feverTxt">🔥 ЯРОСТЬ</span></div>
+        <button id="spawn">
+          <svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" class="bg"/><circle cx="50" cy="50" r="46" class="fg" id="spawnRing"/></svg>
+          <span class="sp-t">ПРИЗВАТЬ</span><i class="sp-shine"></i>
+          <span class="sp-s" id="spawnSub">T1</span>
+          <span class="pips" id="pips"><i></i><i></i><i></i></span>
+        </button>
+        <div class="nexttier" id="nextTier"></div>
+      </div>
+      <nav id="nav">
+        <button data-tab="up"><span>⚔️</span><small>Сила</small><i class="dot"></i></button>
+        <button data-tab="tech"><span>🧪</span><small>Техно</small><i class="dot"></i></button>
+        <button data-tab="codex"><span>📖</span><small>Кодекс</small><i class="dot"></i></button>
+        <button data-tab="goals"><span>🎯</span><small>Цели</small><i class="dot"></i></button>
+        <button data-tab="prestige"><span>👑</span><small>Империя</small><i class="dot"></i></button>
+      </nav>
+    </div>
+
+    <div id="drawer">
+      <div class="dr-head"><div class="dr-title" id="drTitle"></div><button class="dr-x" id="drClose" aria-label="Закрыть">✕</button></div>
+      <div class="dr-body" id="drBody"></div>
+    </div>
+  </div>
+
+  <div id="banner"><div class="bn-t" id="bnT"></div><div class="bn-s" id="bnS"></div></div>
+  <div id="toasts"></div>
+  <div id="modal"></div>
+  <div id="debug"></div>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
