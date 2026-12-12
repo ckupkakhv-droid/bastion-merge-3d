@@ -79,7 +79,7 @@ export function biomeIndexForWave(w: number): number {
 }
 
 // --------- Монстры ---------
-export type MonsterKind = 'slime' | 'brute' | 'golem' | 'flyer' | 'goblin' | 'boss' | 'shield' | 'shaman' | 'berserk' | 'titan' | 'matryoshka' | 'shellshed' | 'brood' | 'mite';
+export type MonsterKind = 'slime' | 'brute' | 'golem' | 'flyer' | 'goblin' | 'boss' | 'shield' | 'shaman' | 'berserk' | 'titan' | 'matryoshka' | 'shellshed' | 'brood' | 'mite' | 'bomber' | 'blinker';
 export interface MonsterDef { kind: MonsterKind; name: string; icon: string; hp: number; speed: number; mass: number; gold: number; dmg: number; size: number; fromWave: number; }
 export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   slime: { kind: 'slime', name: 'Слизень', icon: '🟢', hp: 1, speed: 1.6, mass: 1, gold: 1, dmg: 6, size: 0.55, fromWave: 1 },
@@ -95,6 +95,8 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   shellshed: { kind: 'shellshed', name: 'Панцирник', icon: '🪲', hp: 3.4, speed: 1.0, mass: 5, gold: 4, dmg: 18, size: 0.85, fromWave: 9 },
   brood: { kind: 'brood', name: 'Матка роя', icon: '🕷️', hp: 3.0, speed: 0.85, mass: 4, gold: 5, dmg: 16, size: 0.9, fromWave: 13 },
   mite: { kind: 'mite', name: 'Клещ-малыш', icon: '🐜', hp: 0.25, speed: 3.4, mass: 0.4, gold: 0.4, dmg: 3, size: 0.32, fromWave: 999 },
+  bomber: { kind: 'bomber', name: 'Подрывник', icon: '💣', hp: 2.2, speed: 1.9, mass: 1.6, gold: 2, dmg: 16, size: 0.6, fromWave: 8 },
+  blinker: { kind: 'blinker', name: 'Мерцающий сталкер', icon: '🌀', hp: 1.7, speed: 1.15, mass: 2, gold: 2.6, dmg: 15, size: 0.6, fromWave: 12 },
   boss: { kind: 'boss', name: 'Босс', icon: '💀', hp: 40, speed: 0.55, mass: 25, gold: 40, dmg: 60, size: 1.9, fromWave: 5 },
 };
 export const BOSS_NAMES = ['Лесной Древень', 'Песчаный Колосс', 'Владыка Магмы', 'Ледяной Левиафан', 'Звёздный Пожиратель'];

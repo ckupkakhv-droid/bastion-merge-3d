@@ -11,7 +11,7 @@ import { AdSDK } from './systems/ads';
 import { initDebug } from './debug';
 import * as meta from './meta';
 import { installIcons } from './ui/icons';
-import { initCrowd, crowdSync, crowdStats } from './scene/crowdEnemies';
+import { initCrowd, crowdSync, crowdStats, setStunStars } from './scene/crowdEnemies';
 import { UNIT_TIME } from './scene/models';
 
 async function boot() {
@@ -71,7 +71,7 @@ async function boot() {
     shakeOff.set((Math.random() - 0.5) * tr * 1.2, (Math.random() - 0.5) * tr * 0.9, (Math.random() - 0.5) * tr * 0.6);
     world.camera.position.copy(world.camBase).lerp(world.camLook, world.punch * 0.05).add(shakeOff);
     world.camera.lookAt(world.camLook);
-    UNIT_TIME.value = t; crowdSync(t);
+    UNIT_TIME.value = t; setStunStars(game.starList, t); crowdSync(t);
     world.renderer.render(world.scene, world.camera);
     dbg?.(dt);
   }

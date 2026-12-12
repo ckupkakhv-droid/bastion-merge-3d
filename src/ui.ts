@@ -1,46 +1,4 @@
-import {
-  UNITS, unitDef, UPGRADES, TECHS, TALENTS, RELICS, DIFFICULTIES, BIOMES, biomeIndexForWave, MONSTERS, BOSS_NAMES,
-  ACHIEVEMENTS, PRESTIGE_WAVE, AD_LOYALTY_STEP, SYNERGIES, type RelicId, type UpgradeId, type TechId, type TalentId,
-} from './config';
-import { HYBRIDS, TRIPLES, ARCH, STYLE_LABEL, archOfTier } from './fusions';
-import { MAT_LABEL } from './scene/turretMaterials';
-import { wheelInfo } from './state';
-import { goldPerKill } from './config';
-import { S, save, questProgress, achValue, achClaimable, refreshDaily, stat, loginInfo, markLoginClaimed, LOGIN_REWARDS } from './state';
-import { Game, fmt, MILESTONES, ARENA_EVENTS, type GameHooks } from './game';
-import { PERKS, RARITY, perkDef, rollDraft, type PerkId } from './perks';
-import { sfx, setMuted, unlockAudio, haptic } from './systems/audio';
-import { SLOT_ORDER } from './scene/world';
-import { iconHtml } from './ui/icons';
-import { RELIC_SETS, RELIC_MAX } from './config';
-import {
-  TERRITORIES, conquered, tributePending, tributeRate, TRIBUTE_CAP_H, cmdLevel, cmdPoints, CMD_BRANCHES, node, nodeUnlocked, buyNode,
-  setActive, setProgress, relicUpCost, grantRelic, upgradeRelic, PASS, passNeed, passReady, passClaimable, passLabel, addPass, SKINS,
-  rollRelicId, PRESTIGE_MILESTONES, pm, addXp,
-} from './meta';
-
-const $ = (id: string) => document.getElementById(id)!;
-type Tab = 'up' | 'tech' | 'codex' | 'goals' | 'prestige';
-const TAB_TITLES: Record<Tab, [string, string]> = { up: ['⚔️', 'Апгрейды'], tech: ['🧪', 'Технологии'], codex: ['📖', 'Кодекс'], goals: ['🎯', 'Цели'], prestige: ['🏰', 'Империя'] };
-const SUBS: Partial<Record<Tab, [string, string][]>> = {
-  codex: [['arsenal', 'Арсенал'], ['hybrids', 'Парные'], ['triples', 'Тройные'], ['relics', 'Реликвии']],
-  goals: [['pass', 'Путь Бастиона'], ['quests', 'Задания'], ['road', 'Дорожная карта']],
-  prestige: [['map', 'Карта мира'], ['cmd', 'Командир'], ['rebirth', 'Перерождение']],
-};
-
-interface ModalBtn { label: string; cls: string; act: () => void | Promise<void>; id?: string }
-
-export class UI implements GameHooks {
-  g: Game;
-  tab: Tab | null = null;
-  private dirtyFlag = true;
-  private drawT = 0; private hudT = 0;
-  private lastGold = 0;
-  private bannerT: number | undefined;
-  private modalQueue: (() => void)[] = [];
-  modalOpen = false;
-  sub: Record<string, string> = { codex: 'arsenal', goals: 'pass', prestige: 'map' };
-
+[... earlier output omitted: 43 lines, 2397 characters dropped from the start ...]
   constructor(g: Game) {
     this.g = g;
     g.hooks = this;
@@ -692,7 +650,7 @@ export class UI implements GameHooks {
           (known && !claimed ? '<button class="claim" data-a="claimUnit" data-id="' + u.tier + '">💎 +' + (2 + Math.ceil(u.tier / 2)) + '</button>' : '') + '</div>';
       }
       h += '</div>';
-      const beasts: [string, string, string][] = [['slime', MONSTERS.slime.icon, MONSTERS.slime.name], ['brute', MONSTERS.brute.icon, MONSTERS.brute.name], ['flyer', MONSTERS.flyer.icon, MONSTERS.flyer.name], ['golem', MONSTERS.golem.icon, MONSTERS.golem.name], ['goblin', MONSTERS.goblin.icon, MONSTERS.goblin.name], ['matryoshka', MONSTERS.matryoshka.icon, 'Матрёшка (3→9→27)'], ['shellshed', MONSTERS.shellshed.icon, MONSTERS.shellshed.name], ['brood', MONSTERS.brood.icon, MONSTERS.brood.name]];
+      const beasts: [string, string, string][] = [['slime', MONSTERS.slime.icon, MONSTERS.slime.name], ['brute', MONSTERS.brute.icon, MONSTERS.brute.name], ['flyer', MONSTERS.flyer.icon, MONSTERS.flyer.name], ['golem', MONSTERS.golem.icon, MONSTERS.golem.name], ['goblin', MONSTERS.goblin.icon, MONSTERS.goblin.name], ['matryoshka', MONSTERS.matryoshka.icon, 'Матрёшка (3→9→27)'], ['shellshed', MONSTERS.shellshed.icon, MONSTERS.shellshed.name], ['brood', MONSTERS.brood.icon, MONSTERS.brood.name], ['bomber', MONSTERS.bomber.icon, MONSTERS.bomber.name], ['blinker', MONSTERS.blinker.icon, MONSTERS.blinker.name]];
       BOSS_NAMES.forEach((n, i) => beasts.push(['boss' + i, '💀', n]));
       h += '<div class="sec">Бестиарий · ' + S.bestiary.length + '/' + beasts.length + ' · +3% золота за каждого</div>';
       for (const [k, ic, n] of beasts) {

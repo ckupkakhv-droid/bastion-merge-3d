@@ -554,7 +554,7 @@ export function makeUnit(tier: number, golden = false, hybrid: HybridDef | null 
 }
 
 // ---------- Монстры ----------
-export interface MonsterVisual { root: THREE.Group; body: THREE.Object3D; flashMats: THREE.MeshStandardMaterial[]; wings?: THREE.Object3D[]; weak?: THREE.Object3D; aura?: THREE.Mesh; shield?: THREE.Object3D; ring?: THREE.Object3D; }
+export interface MonsterVisual { root: THREE.Group; body: THREE.Object3D; flashMats: THREE.MeshStandardMaterial[]; wings?: THREE.Object3D[]; weak?: THREE.Object3D; aura?: THREE.Mesh; shield?: THREE.Object3D; ring?: THREE.Object3D; eyeMats?: THREE.MeshStandardMaterial[] }
 
 export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, opt?: { rank: number; stage: number; elite: boolean }): MonsterVisual {
   if (kind !== 'boss' && isCrowdKind(kind)) return makeCrowdMonster(kind, palette, opt);
@@ -567,9 +567,11 @@ export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, o
   };
   const white = mat(0xffffff, { r: 0.3 });
   const black = mat(0x111111, { r: 0.3 });
+  const eyeMats: THREE.MeshStandardMaterial[] = []; const bossEyeCache = new Map<number, THREE.MeshStandardMaterial>();
+  const bossEyeMat = (c: number) => { let em = bossEyeCache.get(c); if (!em) { em = mat(c, { e: c, ei: 2.6 }).clone(); em.userData.base = c; bossEyeCache.set(c, em); eyeMats.push(em); } return em; };
   const eyes = (y: number, z: number, s: number, sep: number, glowC?: number) => {
     for (const x of [-sep, sep]) {
-      if (glowC) body.add(M(G.sph(0), mat(glowC, { e: glowC, ei: 2 }), x, y, z, s, s, s));
+      if (glowC) { const bs = kind === 'boss' ? s * 1.35 : s; body.add(M(G.sph(0), kind === 'boss' ? bossEyeMat(glowC) : mat(glowC, { e: glowC, ei: 2 }), x, y, z, bs, bs, bs)); }
       else { body.add(M(G.sph(1), white, x, y, z, s, s, s)); body.add(M(G.sph(0), black, x, y, z - s * 0.6, s * 0.5, s * 0.5, s * 0.5)); }
     }
   };
@@ -729,7 +731,7 @@ export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, o
         default: { // Звёздный Пожиратель
           const vo = own(0x1a0a3a, { r: 0.3, m: 0.4 }); const gl = glowM(0xc06aff, 2.2);
           body.add(M(G.sph(2), vo, 0, 1.5, 0, 1.1, 1.1, 1.1));
-          body.add(M(G.sph(1), mat(0xffffff, { e: 0xffe27a, ei: 2.5 }), 0, 1.6, -1.0, 0.32, 0.32, 0.16));
+          body.add(M(G.sph(1), bossEyeMat(0xffe27a), 0, 1.6, -1.0, 0.36, 0.36, 0.18));
           body.add(M(G.sph(1), mat(0x000000), 0, 1.6, -1.12, 0.14, 0.2, 0.06));
           for (let i = 0; i < 3; i++) { const t = M(G.torus(), gl, 0, 1.5, 0, 1.5 + i * 0.25, 1.5 + i * 0.25, 0.4); t.rotation.set(Math.PI / 2 + i * 0.4, i * 0.6, 0); body.add(t); }
           for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; const tn = M(G.cone(5), vo, Math.cos(a) * 0.75, 0.4, Math.sin(a) * 0.75, 0.13, 0.9, 0.13); tn.rotation.x = Math.PI; body.add(tn); }
@@ -754,7 +756,7 @@ export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, o
   }
   mergeMonster(body, kind + '|' + bossIdx + '|' + palette.join(','));
   trimShadows(root, 0.24);
-  return { root, body, flashMats, wings, weak, aura, shield, ring };
+  return { root, body, flashMats, wings, weak, aura, shield, ring, eyeMats };
 }
 
 // ---------- Ящик снабжения ----------
