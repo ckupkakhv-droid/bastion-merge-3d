@@ -556,7 +556,7 @@ export function makeUnit(tier: number, golden = false, hybrid: HybridDef | null 
 // ---------- Монстры ----------
 export interface MonsterVisual { root: THREE.Group; body: THREE.Object3D; flashMats: THREE.MeshStandardMaterial[]; wings?: THREE.Object3D[]; weak?: THREE.Object3D; aura?: THREE.Mesh; shield?: THREE.Object3D; ring?: THREE.Object3D; eyeMats?: THREE.MeshStandardMaterial[] }
 
-export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, opt?: { rank: number; stage: number; elite: boolean }): MonsterVisual {
+export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, opt?: { rank: number; stage: number; elite: boolean; champ?: boolean }): MonsterVisual {
   if (kind !== 'boss' && isCrowdKind(kind)) return makeCrowdMonster(kind, palette, opt);
   const root = new THREE.Group();
   const body = new THREE.Group();

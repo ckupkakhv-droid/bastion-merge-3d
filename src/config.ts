@@ -1,5 +1,5 @@
 // Игровые данные и баланс. Все числа здесь — их удобно подкручивать.
-import { hpDifficulty, goldTrim } from './balance';
+import { hpDifficulty, goldTrim, hpExtra } from './balance';
 
 export type AttackKind =
   | 'bolt' | 'shell' | 'flame' | 'frost' | 'tesla' | 'rocket'
@@ -80,7 +80,7 @@ export function biomeIndexForWave(w: number): number {
 }
 
 // --------- Монстры ---------
-export type MonsterKind = 'slime' | 'brute' | 'golem' | 'flyer' | 'goblin' | 'boss' | 'shield' | 'shaman' | 'berserk' | 'titan' | 'matryoshka' | 'shellshed' | 'brood' | 'mite' | 'bomber' | 'blinker';
+export type MonsterKind = 'slime' | 'brute' | 'golem' | 'flyer' | 'goblin' | 'boss' | 'shield' | 'shaman' | 'berserk' | 'titan' | 'matryoshka' | 'shellshed' | 'brood' | 'mite' | 'bomber' | 'blinker' | 'caster' | 'raider';
 export interface MonsterDef { kind: MonsterKind; name: string; icon: string; hp: number; speed: number; mass: number; gold: number; dmg: number; size: number; fromWave: number; }
 export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   slime: { kind: 'slime', name: 'Слизень', icon: '🟢', hp: 1, speed: 1.6, mass: 1, gold: 1, dmg: 6, size: 0.55, fromWave: 1 },
@@ -97,6 +97,8 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   brood: { kind: 'brood', name: 'Матка роя', icon: '🕷️', hp: 3.0, speed: 0.85, mass: 4, gold: 5, dmg: 16, size: 0.9, fromWave: 13 },
   mite: { kind: 'mite', name: 'Клещ-малыш', icon: '🐜', hp: 0.25, speed: 3.4, mass: 0.4, gold: 0.4, dmg: 3, size: 0.32, fromWave: 999 },
   bomber: { kind: 'bomber', name: 'Подрывник', icon: '💣', hp: 2.2, speed: 1.9, mass: 1.6, gold: 2, dmg: 16, size: 0.6, fromWave: 8 },
+  caster: { kind: 'caster', name: 'Рунный жрец', icon: '🔮', hp: 1.7, speed: 0.95, mass: 2, gold: 3.2, dmg: 12, size: 0.65, fromWave: 9 },
+  raider: { kind: 'raider', name: 'Крылатый налётчик', icon: '🐲', hp: 1.5, speed: 3.0, mass: 0.9, gold: 2.6, dmg: 13, size: 0.7, fromWave: 11 },
   blinker: { kind: 'blinker', name: 'Мерцающий сталкер', icon: '🌀', hp: 1.7, speed: 1.15, mass: 2, gold: 2.6, dmg: 15, size: 0.6, fromWave: 12 },
   boss: { kind: 'boss', name: 'Босс', icon: '💀', hp: 40, speed: 0.55, mass: 25, gold: 40, dmg: 60, size: 1.9, fromWave: 5 },
 };
@@ -109,7 +111,7 @@ export function monsterHp(wave: number): number {
   const onboard = wave <= 4 ? 0.62 + wave * 0.06 : 1;
   let hp = 8 * Math.pow(1.2, Math.min(wave, 9) - 1);
   if (wave > 9) hp *= Math.pow(1.245, wave - 9);
-  return hp * onboard * (1 + wave * 0.012) * hpDifficulty(wave); // V14: волны 5+ заметно плотнее
+  return hp * onboard * (1 + wave * 0.012) * hpDifficulty(wave) * hpExtra(wave); // V15: ×1.25→1.35 к V14; V14: волны 5+ заметно плотнее
 }
 export function goldPerKill(wave: number): number {
   return 2 * Math.pow(1.152, wave - 1) * (wave <= 4 ? 1.25 : 1) * goldTrim(wave); // V12: щедрый старт 1–4; V14: с 6-й волны ~0.75×

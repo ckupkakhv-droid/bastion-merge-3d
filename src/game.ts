@@ -11,9 +11,10 @@ import { HYBRIDS, TRIPLES, ARCH, hybridById, hybridKind, crossRecipe, crossTier,
 import { ProjectileRenderer, type ProjShape } from './scene/projectiles';
 import { makeUnit, makeMonster, type UnitVisual, type MonsterVisual } from './scene/models';
 import { crowdShadow } from './scene/crowdEnemies';
+const CHAMP_KINDS: string[] = ['slime', 'brute', 'golem', 'berserk', 'shield', 'titan', 'flyer', 'shaman', 'bomber', 'blinker', 'shellshed', 'caster', 'raider'];
 import { sfx, haptic } from './systems/audio';
 import { rankOf, rankScale, rankHpMul, rankGoldMul, STAGES } from './enemies';
-import { bossHpMul, resistOf, armorPierce, enemyPace, spawnGapMul, waveCount, upgradeCostCurve, summonCostCurve, bossGems, dustForWave, GEM_SURGE, GEM_CRATE, SURGE_SECONDS } from './balance';
+import { bossHpMul, resistOf, armorPierce, enemyPace, spawnGapMul, waveCount, upgradeCostCurve, summonCostCurve, bossGems, dustForWave, hpExtra, GATE_DMG, CHAMP, champCount, GEM_SURGE, GEM_CRATE, SURGE_SECONDS } from './balance';
 import { AdSDK, type AdPlacement } from './systems/ads';
 import { rollDraft, type PerkId } from './perks';
 import { META_KEYS } from './state';
@@ -28,6 +29,7 @@ export interface Monster {
   shieldHp: number; healT: number; phase: number; weakT: number; weakOpen: number; stagger: number; raid: boolean; trailT: number;
   shred?: number; shredT?: number; killEl?: DeathEl; popT?: number; roarT?: number; caravan?: boolean; chest?: boolean;
   stage: number; rank: number; elite: boolean; armor: number; shedDone: boolean; shedP: number; broodT: number; popIn: number; kid: boolean;
+  fly: boolean; aegis: number; aegisMax: number; castT: number; champ: boolean; assault: boolean; atkT: number; atkN: number; lunge: number;
   resist: number; dazeT: number; stunT: number; stunCd: number; recoil: number; landT: number; blinkT: number; blinks: number; shimT: number;
 }
 const EL_POP: Partial<Record<string, [string, string]>> = { cryo: ['❄️ ЛЁД', 'st-ice'], pyro: ['🔥 ОЖОГ', 'st-burn'], acid: ['☣️ ЯД', 'st-poison'], void: ['🌀 РАЗЛОМ', 'st-void'], volt: ['⚡ ШОК', 'st-volt'] };
@@ -140,6 +142,9 @@ export class Game {
   fever = 0; adrenalineT = 0; hitStop = 0; shotCounter = 0; shieldKills = 0; cannonT = 2;
   lavaZones: { pos: THREE.Vector3; r: number; t: number; dps: number; fx: number }[] = [];
   hzones: HZone[] = [];
+  champList: { x: number; y: number; z: number; s: number }[] = [];
+  aegisList: { x: number; y: number; z: number; s: number; f: number }[] = [];
+  champAt: number[] = []; spawnedN = 0; gateSfxT = 0;
   curEl: DeathEl = '';
   curUnit: Unit | null = null;
   arena: { kind: ArenaKind; t: number; max: number; n: number; nextT: number; marks: { pos: THREE.Vector3; t: number }[] } | null = null;
@@ -606,59 +611,65 @@ export class Game {
       else if (kinds.includes('flyer') && r < 0.52) k = 'flyer';
       else if (kinds.includes('brute') && r < 0.7) k = 'brute';
       { const r2 = Math.random();
-        const pm = w >= 6 ? Math.min(0.13, 0.05 + 0.005 * (w - 6)) : 0, ps = w >= 9 ? Math.min(0.09, 0.04 + 0.004 * (w - 9)) : 0, pb = w >= 13 ? Math.min(0.07, 0.025 + 0.003 * (w - 13)) : 0, pbm = w >= 8 ? Math.min(0.1, 0.045 + 0.004 * (w - 8)) : 0, pbl = w >= 12 ? Math.min(0.08, 0.03 + 0.003 * (w - 12)) : 0;
-        if (r2 < pm) k = 'matryoshka'; else if (r2 < pm + ps) k = 'shellshed'; else if (r2 < pm + ps + pb) k = 'brood'; else if (r2 < pm + ps + pb + pbm) k = 'bomber'; else if (r2 < pm + ps + pb + pbm + pbl) k = 'blinker'; }
+        const pm = w >= 6 ? Math.min(0.13, 0.05 + 0.005 * (w - 6)) : 0, ps = w >= 9 ? Math.min(0.09, 0.04 + 0.004 * (w - 9)) : 0, pb = w >= 13 ? Math.min(0.07, 0.025 + 0.003 * (w - 13)) : 0, pbm = w >= 8 ? Math.min(0.1, 0.045 + 0.004 * (w - 8)) : 0, pbl = w >= 12 ? Math.min(0.08, 0.03 + 0.003 * (w - 12)) : 0, pcs = w >= 9 ? Math.min(0.07, 0.03 + 0.004 * (w - 9)) : 0, prd = w >= 11 ? Math.min(0.08, 0.035 + 0.004 * (w - 11)) : 0;
+        if (r2 < pm) k = 'matryoshka'; else if (r2 < pm + ps) k = 'shellshed'; else if (r2 < pm + ps + pb) k = 'brood'; else if (r2 < pm + ps + pb + pbm) k = 'bomber'; else if (r2 < pm + ps + pb + pbm + pbl) k = 'blinker'; else if (r2 < pm + ps + pb + pbm + pbl + pcs) k = 'caster'; else if (r2 < pm + ps + pb + pbm + pbl + pcs + prd) k = 'raider'; }
       this.queue.push(k);
     }
     const intro = ({ 3: 'shield', 5: 'berserk', 6: 'matryoshka', 7: 'shaman', 9: 'titan', 8: 'bomber', 10: 'shellshed', 12: 'blinker', 13: 'brood' } as Record<number, MonsterKind>)[w];
     if (intro) { this.queue.splice(1, 0, intro); setTimeout(() => this.hooks?.toast('⚠️ Новый враг: ' + MONSTERS[intro].name), 2200); }
+    const intro2 = ({ 9: 'caster', 11: 'raider' } as Record<number, MonsterKind>)[w];
+    if (intro2) { this.queue.splice(Math.min(2, this.queue.length), 0, intro2); setTimeout(() => this.hooks?.toast('⚠️ Новый враг: ' + MONSTERS[intro2].name + (intro2 === 'caster' ? ' — щитует союзников, бей первым!' : ' — летит над лужами!')), 4300); }
     if (w === 8 || (w >= 10 && w % 10 === 0)) setTimeout(() => this.hooks?.toast('🛡️ Броня врагов ' + Math.round(resistOf(w) * 100) + '% — гибриды, лёд и яд пробивают её'), 3600);
     if (this.isBossWave(w)) this.queue.splice(Math.min(3, this.queue.length), 0, 'boss');
     this.waveTotal = this.queue.length; this.waveKills = 0;
+    this.spawnedN = 0; this.champAt = [];
+    { const cn = champCount(w), tot = this.queue.length; for (let i = 0; i < cn; i++) this.champAt.push(Math.floor(tot * (0.3 + 0.55 * (i + Math.random() * 0.8) / Math.max(1, cn)))); this.champAt.sort((a, b) => a - b); if (cn) setTimeout(() => { if (S.wave === w) this.hooks?.toast('👑 Элитный чемпион в волне: ×2.8 HP, бьёт ворота ×1.6'); }, 3000); }
     this.spawnTimer = 0.6; this.waveDone = false;
     if (this.isBossWave(w)) { this.hooks?.banner('⚠️ БОСС!', BOSS_NAMES[biomeIndexForWave(w)] + ' · волна ' + w, 'boss'); sfx.alarm(); }
     else if (this.hooks) this.hooks.banner('ВОЛНА ' + w, pal.icon + ' ' + pal.name, 'wave');
   }
-  spawnMonster(kind: MonsterKind, event = false, hpScale = 1, opt: { stage?: number; hpMul?: number; goldMul?: number; kid?: boolean } = {}) {
+  spawnMonster(kind: MonsterKind, event = false, hpScale = 1, opt: { stage?: number; hpMul?: number; goldMul?: number; kid?: boolean; champ?: boolean } = {}) {
     const w = S.wave;
     const bi = biomeIndexForWave(w);
     let stage = 0;
     if (kind === 'matryoshka') stage = opt.stage ?? (w >= 22 && Math.random() < 0.22 ? 4 : 3);
     const canElite = !opt.kid && !event && kind !== 'boss' && kind !== 'goblin' && w >= 10;
-    const elite = canElite && Math.random() < Math.min(0.18, 0.04 + 0.004 * (w - 10));
+    const champ = !!opt.champ && kind !== 'boss' && kind !== 'goblin' && kind !== 'mite';
+    const elite = !champ && canElite && Math.random() < Math.min(0.18, 0.04 + 0.004 * (w - 10));
     const rank = rankOf(w), eRank = rank + (elite ? 1 : 0);
     const stg = stage ? STAGES[stage] : null;
     const base = MONSTERS[kind];
     const def = stg ? { ...base, size: base.size * stg.scale, mass: base.mass * stg.scale * stg.scale, name: stg.name } : base;
-    const vis = makeMonster(kind, BIOMES[bi].monster, bi, { rank: eRank, stage, elite });
+    const vis = makeMonster(kind, BIOMES[bi].monster, bi, { rank: eRank, stage, elite, champ });
     const kScale = stg ? stg.scale : kind === 'mite' ? 0.55 : 1;
-    vis.root.scale.setScalar(kind === 'boss' ? 1.5 + bi * 0.12 : 1.3 * rankScale(eRank) * kScale * (elite ? 1.1 : 1));
+    vis.root.scale.setScalar(kind === 'boss' ? 1.5 + bi * 0.12 : 1.3 * rankScale(eRank) * kScale * (champ ? CHAMP.scale : elite ? 1.1 : 1));
     const x = (Math.random() * 2 - 1) * (LANE_HALF - 0.6) * (kind === 'boss' ? 0.3 : 1);
     vis.root.position.set(x, 0, SPAWN_Z - Math.random() * 2);
     vis.root.rotation.y = Math.PI; // мордой к бастиону
     this.world.scene.add(vis.root);
-    const hp = monsterHp(w) * def.hp * (stg ? stg.hp : 1) * this.st.diffHp * hpScale * (opt.hpMul || 1) * (kind === 'boss' ? (1 + bi * 0.2) : rankHpMul(w)) * (kind === 'boss' ? bossHpMul(w) : 1) * (elite ? 2.2 : 1);
+    const hp = monsterHp(w) * def.hp * (stg ? stg.hp : 1) * this.st.diffHp * hpScale * (opt.hpMul || 1) * (kind === 'boss' ? (1 + bi * 0.2) : rankHpMul(w)) * (kind === 'boss' ? bossHpMul(w) / hpExtra(w) : 1) * (champ ? CHAMP.hp : elite ? 2.2 : 1);
     const shadow = new THREE.Mesh(this.world.blobGeo, this.world.blobMat); crowdShadow(shadow);
     shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 1;
-    const sz = (kind === 'boss' ? 3.2 : 1.3) * def.size * 1.8 * (kind === 'boss' ? 1 : rankScale(eRank));
+    const sz = (kind === 'boss' ? 3.2 : 1.3) * def.size * 1.8 * (kind === 'boss' ? 1 : rankScale(eRank)) * (champ ? CHAMP.scale : 1);
     shadow.scale.set(sz, sz, 1); shadow.userData.base = sz;
     this.world.scene.add(shadow);
     const m: Monster = {
       shadow, squash: 0, lastK: 0,
       kind, def, vis, pos: vis.root.position, vel: new THREE.Vector3(), spin: new THREE.Vector3(),
-      hp, maxHp: hp, speed: def.speed * (1 + Math.min(0.6, w * 0.006)) * enemyPace(w) * (0.9 + Math.random() * 0.2), mass: def.mass, air: false,
+      hp, maxHp: hp, speed: def.speed * (1 + Math.min(0.6, w * 0.006)) * enemyPace(w) * (0.9 + Math.random() * 0.2), mass: def.mass, air: false, fly: kind === 'raider', aegis: 0, aegisMax: 0, castT: 1.6 + Math.random(), champ, assault: false, atkT: 0, atkN: 0, lunge: 0,
       slow: 0, burn: 0, burnDps: 0, dead: false, deathT: 0,
-      gold: goldPerKill(w) * def.gold * (stg ? stg.gold : 1) * (opt.goldMul || 1) * (kind === 'boss' ? 1 : rankGoldMul(w)) * (elite ? 2 : 1),
-      dmg: def.dmg * Math.pow(1.05, w - 1) * (stg ? Math.max(0.4, stg.scale) : 1), flash: 0, boss: kind === 'boss', wob: Math.random() * 10, gone: false, event,
-      name: kind === 'boss' ? BOSS_NAMES[bi] : (elite ? 'Элитный ' : '') + def.name,
+      gold: goldPerKill(w) * def.gold * (stg ? stg.gold : 1) * (opt.goldMul || 1) * (kind === 'boss' ? 1 : rankGoldMul(w)) * (champ ? CHAMP.gold : elite ? 2 : 1),
+      dmg: def.dmg * Math.pow(1.05, w - 1) * (stg ? Math.max(0.4, stg.scale) : 1) * GATE_DMG * (champ ? CHAMP.gate : 1), flash: 0, boss: kind === 'boss', wob: Math.random() * 10, gone: false, event,
+      name: kind === 'boss' ? BOSS_NAMES[bi] : (champ ? 'Чемпион ' : elite ? 'Элитный ' : '') + def.name,
       shieldHp: kind === 'shield' ? hp * 0.9 : 0, healT: 2.5, phase: 1, weakT: 4.5, weakOpen: 0, stagger: 0, raid: false, trailT: 0,
       stage, rank: eRank, elite, armor: kind === 'shellshed' ? 0.45 : 0, shedDone: false, shedP: 0, broodT: 2.5 + Math.random() * 1.5, popIn: kind === 'boss' ? 1 : 0, kid: !!opt.kid,
-      resist: resistOf(w, elite) * (kind === 'boss' ? 0.8 : 1), dazeT: 0, stunT: 0, stunCd: 0, recoil: 0, landT: 0, blinkT: 2.2 + Math.random() * 2.6, blinks: 0, shimT: 0,
+      resist: resistOf(w, elite || champ) * (kind === 'boss' ? 0.8 : 1), dazeT: 0, stunT: 0, stunCd: 0, recoil: 0, landT: 0, blinkT: 2.2 + Math.random() * 2.6, blinks: 0, shimT: 0,
     };
     this.monsters.push(m);
     if (m.boss) this.boss = m;
     const key = kind === 'boss' ? 'boss' + bi : kind;
     if (!S.bestiary.includes(key) && kind !== 'mite') S.bestiary.push(key);
+    if (champ) { if (!S.bestiary.includes('champion')) S.bestiary.push('champion'); this.fx.ring(_v.copy(m.pos).setY(0.15), 0xff3a2a, 3.2, 0.6); }
   }
   waveCleared() {
     this.waveDone = true;
@@ -728,6 +739,12 @@ export class Game {
     const bo = this.perk('bounty'); if (bo && (m.boss || m.kind === 'golem')) dmg *= 1 + bo;
     if (crit) { const cr = this.perk('critres'); if (cr) for (const k in this.skillCd) this.skillCd[k] = Math.max(0, this.skillCd[k] - 0.4 * cr); }
     if (m.boss) dmg *= 1 + 0.15 * node('slayer');
+    if (m.aegis > 0) { // V15: щит Эгиды жреца поглощает урон раньше здоровья
+      const ab = Math.min(m.aegis, dmg); m.aegis -= ab; dmg -= ab; knock *= 0.4;
+      if (m.aegis <= 0) { const at = _v.copy(m.pos).setY(m.pos.y + this.headY(m) * 0.55); this.fx.shatter(at, [0x7affff, 0xffd34a, 0xeaffff], 10, 4.5, 0.15); this.fx.ring(at.clone().setY(0.1), 0xffd34a, 2, 0.4); this.fx.text(at.clone().setY(at.y + 1), 'ЭГИДА РАЗБИТА', 'crit'); sfx.shatter(); }
+      else if (Math.random() < 0.4) this.fx.spark(_v.copy(m.pos).setY(m.pos.y + this.headY(m) * 0.55), _v2.set((Math.random() - 0.5) * 2, 1.5, -1.5), Math.random() < 0.5 ? 0x7affff : 0xffd34a, 0.15, 0.3);
+      if (dmg <= 0) { m.flash = 0.45; return; }
+    }
     if (m.shieldHp > 0) {
       const ab = Math.min(m.shieldHp, dmg); m.shieldHp -= ab; dmg -= ab; knock *= 0.25; this.fx.shieldHit(m.vis.shield);
       if (m.shieldHp <= 0) this.shatterShield(m);
@@ -777,6 +794,7 @@ export class Game {
     }
   }
   kill(m: Monster, k: number) {
+    if (m.champ && !m.dead) { this.fx.coinBurst(_v.copy(m.pos).setY(1.2), 18); this.fx.ring(_v2.copy(m.pos).setY(0.15), 0xffc83a, 4, 0.5); this.fx.shake(0.12); }
     m.dead = true; m.deathT = 0; m.air = true;
     if (m.kind === 'matryoshka' && m.stage > 1 && !m.raid) this.splitMatryoshka(m);
     if (m.kind === 'bomber') this.bomberBlast(m);
@@ -852,8 +870,8 @@ export class Game {
   /** V13: высота «головы» для эффектов над врагом */
   headY(m: Monster) {
     const k = m.kind;
-    const h = k === 'titan' ? 2.5 : k === 'golem' || k === 'shield' ? 2.0 : k === 'matryoshka' ? 2.1 : k === 'flyer' ? 1.9 : k === 'bomber' ? 2.5 : k === 'blinker' ? 2.0 : k === 'shaman' ? 2.1 : k === 'slime' || k === 'mite' ? 1.1 : k === 'boss' ? 3.4 : 1.7;
-    return h * m.vis.root.scale.x + (k === 'flyer' ? 0.6 : 0);
+    const h = k === 'titan' ? 2.5 : k === 'golem' || k === 'shield' ? 2.0 : k === 'matryoshka' ? 2.1 : k === 'flyer' ? 1.9 : k === 'bomber' ? 2.5 : k === 'blinker' ? 2.0 : k === 'shaman' ? 2.1 : k === 'caster' ? 2.6 : k === 'raider' ? 1.5 : k === 'slime' || k === 'mite' ? 1.1 : k === 'boss' ? 3.4 : 1.7;
+    return h * m.vis.root.scale.x + (k === 'flyer' ? 0.6 : k === 'raider' ? 1.15 : 0);
   }
   /** V13: реакция на попадание (отдача, искры) и накладываемые состояния */
   applyHitStatus(m: Monster, dmg: number, crit: boolean, k: number, show: boolean) {
@@ -921,6 +939,13 @@ export class Game {
     }
     this.spawnMonster('boss', true, 1);
     const b = this.monsters[this.monsters.length - 1]; b.pos.set(0, 0, z0 - 14);
+  }
+  debugV15() {
+    const z0 = this.world.tileWorld(0).z;
+    const put = (k: MonsterKind, x: number, dz: number, opt: { champ?: boolean } = {}) => { this.spawnMonster(k, true, 1, opt); const m = this.monsters[this.monsters.length - 1]; m.pos.set(x, 0, z0 + dz); m.popIn = 1; return m; };
+    const c = put('caster', 0, -9.5); c.castT = 0.8;
+    put('brute', -1.8, -8.6); put('golem', 1.7, -8.4); put('shield', 0.3, -7.6);
+    put('raider', 1.4, -11.5); put('brute', -1.4, -11.8, { champ: true });
   }
   burstMonster(m: Monster) {
     const pal = BIOMES[biomeIndexForWave(S.wave)].monster;
@@ -1327,7 +1352,7 @@ export class Game {
       if (z.t <= 0) { this.hzones.splice(i, 1); continue; }
       if (z.tick <= 0) {
         z.tick = 0.3; this.curEl = elOfHybrid(h);
-        for (const m of this.monsters) if (!m.dead && !m.air && Math.hypot(m.pos.x - z.pos.x, m.pos.z - z.pos.z) < z.r) this.hitEl(m, z.dps * 0.3, false, 0, undefined, h, false);
+        for (const m of this.monsters) if (!m.dead && !m.air && !m.fly && Math.hypot(m.pos.x - z.pos.x, m.pos.z - z.pos.z) < z.r) this.hitEl(m, z.dps * 0.3, false, 0, undefined, h, false);
       }
       if (z.fxT <= 0) {
         z.fxT = 0.09; const a = Math.random() * 6.28, rr = Math.random() * z.r;
@@ -1596,18 +1621,18 @@ export class Game {
     this.fx.shake(0.7); this.juice(0.06, 0.8); sfx.roar();
     this.fx.ring(_v.copy(m.pos).setY(0.2), 0xff4a1a, 9, 0.7);
     this.hooks.banner('😡 ЯРОСТЬ БОССА!', 'Фаза 2 · энергощит и свита', 'boss');
-    const n = 2 + (Math.random() < 0.5 ? 1 : 0) + (S.wave >= 10 ? 1 : 0);
+    const n = 3; // V15: быстрая свита из 3 врагов
     const pool: MonsterKind[] = S.wave >= 5 ? ['brute', 'shield', 'berserk'] : ['brute', 'slime'];
     for (let i = 0; i < n; i++) {
       this.spawnMonster(pool[i % pool.length], true, 0.6);
       const e = this.monsters[this.monsters.length - 1];
-      e.pos.set(m.pos.x + (i - (n - 1) / 2) * 1.6, 0, m.pos.z + 0.8);
+      e.pos.set(m.pos.x + (i - (n - 1) / 2) * 1.6, 0, m.pos.z + 0.8); e.speed *= 1.4;
       this.fx.burst(_v.copy(e.pos).setY(0.6), 0xff6a2a, 16, 4, 0.12, 0.5);
     }
     m.weakT = Math.min(m.weakT, 2);
   }
   critBreak(m: Monster) {
-    m.weakOpen = 0; m.weakT = 7; if (m.vis.weak) m.vis.weak.visible = false;
+    m.weakOpen = 0; m.weakT = m.phase === 2 ? 4.6 : 7; if (m.vis.weak) m.vis.weak.visible = false;
     m.stagger = 1.3;
     const at = m.pos.clone().setY(2);
     if (m.raid && this.raid) { const d = this.raid.thr[0] * 0.18; this.raid.dmg += d; this.fx.text(at.clone().setY(4.4), '💥' + fmt(d), 'crit'); }
@@ -1640,6 +1665,22 @@ export class Game {
         for (const o of this.monsters) if (!o.dead && o !== m && !o.raid && o.hp < o.maxHp && Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) < 3.5) { o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.12); healed++; this.fx.burst(_v.copy(o.pos).setY(1), 0x5aff8a, 6, 2, 0.1, 0.4, 3); }
         this.fx.ring(_v.copy(m.pos).setY(0.1), 0x5aff8a, 3.5, 0.5);
         if (healed) this.fx.text(_v.copy(m.pos).setY(2.2), '+лечение', 'gold');
+      }
+    } else if (m.kind === 'caster') {
+      m.castT -= dt;
+      if (m.castT <= 0 && !m.raid && m.popIn >= 1 && m.stunT <= 0 && m.stagger <= 0) {
+        const cand = this.monsters.filter(o => !o.dead && o !== m && !o.raid && !o.boss && o.kind !== 'goblin' && o.aegis <= 0 && Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) < 6).sort((a, b) => Math.hypot(a.pos.x - m.pos.x, a.pos.z - m.pos.z) - Math.hypot(b.pos.x - m.pos.x, b.pos.z - m.pos.z)).slice(0, 3);
+        if (!cand.length) m.castT = 1.0;
+        else {
+          m.castT = 4.5; const cp = _v.copy(m.pos).setY(this.headY(m) * 0.8).clone();
+          this.fx.ring(_v2.copy(m.pos).setY(0.12), 0x7affff, 3.4, 0.55); this.fx.flash(cp, 0x7affff, 2.2, 0.2); sfx.pop();
+          for (const o of cand) {
+            o.aegisMax = o.maxHp * 0.25; o.aegis = o.aegisMax;
+            const op = o.pos.clone().setY(o.pos.y + this.headY(o) * 0.55);
+            this.fx.lightning(cp, op, 0x7affff, 0.09); this.fx.burst(op, 0xffd34a, 14, 3.5, 0.12, 0.5, 2); this.fx.burst(op, 0x7affff, 10, 4, 0.1, 0.45, 1); this.fx.ring(_v2.copy(o.pos).setY(0.12), 0xffd34a, 2.0, 0.45);
+          }
+          this.fx.text(cp.clone().setY(cp.y + 0.8), '🛡 ЭГИДА', 'gold');
+        }
       }
     } else if (m.kind === 'shellshed') {
       if (!m.shedDone && m.hp < m.maxHp * 0.5 && !m.raid) this.shedShell(m);
@@ -1685,7 +1726,7 @@ export class Game {
       if (m.weakOpen > 0) {
         m.weakOpen -= dt;
         if (v.weak) { const p = 1 + Math.sin(this.time * 14) * 0.18; v.weak.scale.setScalar(p); v.weak.rotation.z += dt * 3; }
-        if (m.weakOpen <= 0) { if (v.weak) v.weak.visible = false; m.weakT = 7; if (m.phase === 2) this.slam(m); }
+        if (m.weakOpen <= 0) { if (v.weak) v.weak.visible = false; m.weakT = m.phase === 2 ? 4.6 : 7; if (m.phase === 2) this.slam(m); }
       } else if (m.stagger <= 0) {
         m.weakT -= dt;
         if (m.weakT <= 0) { m.weakOpen = 2.5; if (v.weak) v.weak.visible = true; sfx.tap(); }
@@ -2212,7 +2253,7 @@ export class Game {
     for (let i = this.lavaZones.length - 1; i >= 0; i--) {
       const z = this.lavaZones[i]; z.t -= dt; z.fx -= dt;
       if (z.t <= 0) { this.lavaZones.splice(i, 1); continue; }
-      for (const m of this.monsters) if (!m.dead && !m.air && Math.hypot(m.pos.x - z.pos.x, m.pos.z - z.pos.z) < z.r) { m.hp -= z.dps * dt; m.burn = Math.max(m.burn, 0.5); if (m.hp <= 0) this.kill(m, 1); }
+      for (const m of this.monsters) if (!m.dead && !m.air && !m.fly && Math.hypot(m.pos.x - z.pos.x, m.pos.z - z.pos.z) < z.r) { m.hp -= z.dps * dt; m.burn = Math.max(m.burn, 0.5); if (m.hp <= 0) this.kill(m, 1); }
       if (z.fx <= 0) { z.fx = 0.12; const a = Math.random() * 6.28, rr = Math.random() * z.r; this.fx.spark(_v.set(z.pos.x + Math.cos(a) * rr, 0.1, z.pos.z + Math.sin(a) * rr), _v2.set(0, 2.5, 0), 0xff6a1a, 0.16, 0.5); }
     }
     // главная пушка цитадели
@@ -2295,7 +2336,7 @@ export class Game {
     } else if (!this.waveDone) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && this.queue.length) {
-        this.spawnMonster(this.queue.shift()!);
+        { const qk = this.queue.shift()!; let champ = false; if (this.champAt.length && this.spawnedN >= this.champAt[0] && CHAMP_KINDS.includes(qk)) { champ = true; this.champAt.shift(); } this.spawnedN++; this.spawnMonster(qk, false, 1, champ ? { champ: true } : {}); }
         this.spawnTimer = Math.max(0.3, Math.max(0.35, 1.25 - S.wave * 0.012) * spawnGapMul(S.wave)) * (0.7 + Math.random() * 0.6);
       }
       if (!this.queue.length && !this.monsters.some(m => (!m.event || m.kid) && !m.dead)) this.waveCleared();
@@ -2377,7 +2418,7 @@ export class Game {
     this.fx.endOrbs(); this.proj.end();
 
     // монстры
-    this.starList.length = 0;
+    this.starList.length = 0; this.champList.length = 0; this.aegisList.length = 0;
     for (let i = this.monsters.length - 1; i >= 0; i--) {
       const m = this.monsters[i];
       const root = m.vis.root;
@@ -2414,8 +2455,10 @@ export class Game {
       if ((m.shredT || 0) > 0 && Math.random() < 0.08) this.fx.spark(_v.copy(m.pos).setY(0.5 + Math.random()), _v2.set(0, 1.0, 0), 0x8aff4a, 0.11, 0.6);
       if (m.dazeT > 0 && Math.random() < 0.25) this.fx.spark(_v.copy(m.pos).setY(this.headY(m)), _v2.set(Math.cos(this.time * 9) * 1.4, 1.2, Math.sin(this.time * 9) * 1.4), 0xfff08a, 0.12, 0.35);
       if (m.stunT > 0) { this.starList.push({ x: m.pos.x, y: m.pos.y + this.headY(m), z: m.pos.z, s: Math.max(0.75, root.scale.x * 0.85) }); if (Math.random() < 0.1) this.fx.spark(_v.copy(m.pos).setY(this.headY(m)), _v2.set((Math.random() - 0.5) * 2, 1.4, (Math.random() - 0.5) * 2), 0xffe14a, 0.1, 0.4); }
+      if (m.champ) this.champList.push({ x: m.pos.x, y: m.pos.y + this.headY(m), z: m.pos.z, s: root.scale.x });
+      if (m.aegis > 0) this.aegisList.push({ x: m.pos.x, y: m.pos.y + this.headY(m), z: m.pos.z, s: root.scale.x, f: m.aegis / Math.max(1, m.aegisMax) });
       this.updateSpecial(m, dt);
-      const frozen = this.stasisT > 0 || m.stagger > 0 || m.stunT > 0 || (m.raid && m.pos.z >= WALL_Z - 9);
+      const frozen = this.stasisT > 0 || m.stagger > 0 || m.stunT > 0 || m.assault || (m.raid && m.pos.z >= WALL_Z - 9);
       if (m.air) {
         m.vel.y -= 20 * dt;
         m.pos.addScaledVector(m.vel, dt);
@@ -2434,6 +2477,7 @@ export class Game {
           m.pos.z += spd * dt;
           m.wob += dt * spd * 4;
           if (m.kind === 'slime' || m.kind === 'matryoshka') { const s = 1 + Math.sin(m.wob * 1.5) * 0.12; m.vis.body.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s)); m.vis.body.position.y = Math.max(0, Math.sin(m.wob * 1.5)) * (m.kind === 'slime' ? 0.25 : 0.3); }
+          else if (m.kind === 'raider') { m.vis.body.position.y = 1.15 + Math.sin(m.wob * 0.45) * 0.2 + Math.sin(m.wob * 0.13) * 0.08; m.vis.body.rotation.x = Math.sin(m.wob * 0.45 + 1) * 0.07; m.vis.body.rotation.z = Math.sin(m.wob * 0.3) * 0.09; }
           else if (m.kind === 'flyer') { m.vis.body.position.y = 1.5 + Math.sin(m.wob) * 0.2; if (m.vis.wings) { m.vis.wings[0].rotation.z = Math.sin(m.wob * 3) * 0.6; m.vis.wings[1].rotation.z = -Math.sin(m.wob * 3) * 0.6; } }
           else if (m.boss) {
             const s = Math.sin(m.wob * 0.7);
@@ -2445,6 +2489,12 @@ export class Game {
           else { m.vis.body.rotation.z = Math.sin(m.wob) * 0.08; m.vis.body.position.y = Math.abs(Math.sin(m.wob)) * 0.08; }
         }
       }
+      if (m.assault) { // V15: ритмичный выпад-таран по воротам
+        const cd = m.boss ? 1.3 : 0.95, ph = 1 - Math.max(0, m.atkT) / cd;
+        m.lunge = Math.max(0, m.lunge - dt * 3.4);
+        const wind = ph > 0.6 ? -Math.sin((ph - 0.6) / 0.4 * Math.PI * 0.5) : 0, pose = wind + m.lunge * m.lunge * 1.5;
+        m.vis.body.position.z = -pose * 0.38; m.vis.body.rotation.x = -pose * 0.5; root.userData.lng = 1;
+      } else if (root.userData.lng) { m.vis.body.position.z = 0; m.vis.body.rotation.x = 0; root.userData.lng = 0; }
       if (this.stasisT > 0) for (const fm of m.vis.flashMats) { fm.emissive.setRGB(0.2, 0.5, 0.9); }
       if (m.squash > 0) {
         const q = Math.sin(m.squash * Math.PI) * 0.28;
@@ -2461,21 +2511,31 @@ export class Game {
       if (m.roarT && m.roarT > 0) { m.roarT = Math.max(0, m.roarT - dt); const r = Math.sin((1 - m.roarT / 0.5) * Math.PI); m.vis.body.scale.set(1 - r * 0.12, 1 + r * 0.28, 1 - r * 0.12); m.vis.body.rotation.x = -r * 0.18; }
       m.shadow.position.set(m.pos.x, 0.03, m.pos.z);
       m.shadow.scale.setScalar(m.shadow.userData.base * Math.max(0.35, 1 - m.pos.y * 0.15));
-      // прорыв к воротам
+      // прорыв к воротам — V15: враги упираются в стену и бьют ритмичными выпадами (3 удара), пока их не добьют
       if (m.pos.z >= WALL_Z - 0.4 - m.def.size * 0.4) {
         if (m.kind !== 'goblin' && !this.blitz && !this.raid) {
-          let dmgB = m.dmg * (m.boss ? 3 : 1);
-          if (S.shield > 0) { const ab = Math.min(S.shield, dmgB); S.shield -= ab; dmgB -= ab; this.fx.ring(new THREE.Vector3(m.pos.x, 0, WALL_Z), 0x5ae0ff, 2, 0.4); }
-          S.bastionHp -= this.invulnT > 0 ? 0 : dmgB;
-          this.fx.burst(_v.set(m.pos.x, 1, WALL_Z), 0xff4a3a, 16, 5, 0.14, 0.4);
-          this.fx.shake(m.boss ? 0.6 : 0.15); sfx.boom(m.boss);
-          this.fx.text(_v.set(m.pos.x, 2.4, WALL_Z), '-' + fmt(m.dmg * (m.boss ? 3 : 1)) + ' 🛡️', 'hurt');
+          if (!m.assault) { m.assault = true; m.atkT = 0.3; m.atkN = 0; m.lunge = 0; }
+          if (m.kind === 'raider' || m.kind === 'flyer') m.wob += dt * 9;
+          const held = this.stasisT > 0 || m.stagger > 0 || m.stunT > 0;
+          if (!held) m.atkT -= dt;
+          if (!held && m.atkT <= 0) {
+            m.atkT = m.boss ? 1.3 : 0.95; m.atkN++; m.lunge = 1;
+            let dmgB = m.dmg * (m.boss ? 3 : 1) * 0.4;
+            if (S.shield > 0) { const ab = Math.min(S.shield, dmgB); S.shield -= ab; dmgB -= ab; this.fx.ring(new THREE.Vector3(m.pos.x, 0, WALL_Z), 0x5ae0ff, 2, 0.4); }
+            S.bastionHp -= this.invulnT > 0 ? 0 : dmgB;
+            this.fx.burst(_v.set(m.pos.x, 1, WALL_Z), 0xff4a3a, 14, 5, 0.14, 0.4); this.fx.burst(_v.set(m.pos.x, 1.2, WALL_Z), 0xffd34a, 10, 6.5, 0.1, 0.35, -2);
+            this.world.wallShake = Math.min(1.5, this.world.wallShake + (m.boss ? 1.5 : m.champ ? 1 : 0.5));
+            this.fx.shake(m.boss ? 0.5 : m.champ ? 0.2 : 0.07); if (this.time - this.gateSfxT > 0.15) { this.gateSfxT = this.time; sfx.boom(m.boss); }
+            this.fx.text(_v.set(m.pos.x, 2.4, WALL_Z), '-' + fmt(m.dmg * (m.boss ? 3 : 1) * 0.4) + ' 🛡️', 'hurt');
+            if (S.bastionHp <= 0 && !this.defeated) { S.bastionHp = 0; this.defeated = true; this.hooks.defeat(); sfx.alarm(); }
+          }
+          if (m.atkN < 3) continue;
         }
         if (m.boss) this.boss = null;
         if (!m.event) this.waveKills++;
         this.dropVis(m); this.monsters.splice(i, 1);
         if (S.bastionHp <= 0 && !this.defeated) { S.bastionHp = 0; this.defeated = true; this.hooks.defeat(); sfx.alarm(); }
-      }
+      } else if (m.assault) m.assault = false;
     }
     this.updateVisuals(dt);
   }

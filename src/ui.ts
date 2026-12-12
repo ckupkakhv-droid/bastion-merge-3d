@@ -700,12 +700,12 @@ export class UI implements GameHooks {
           (known && !claimed ? '<button class="claim" data-a="claimUnit" data-id="' + u.tier + '">💎 +' + (2 + Math.ceil(u.tier / 2)) + '</button>' : '') + '</div>';
       }
       h += '</div>';
-      const beasts: [string, string, string][] = [['slime', MONSTERS.slime.icon, MONSTERS.slime.name], ['brute', MONSTERS.brute.icon, MONSTERS.brute.name], ['flyer', MONSTERS.flyer.icon, MONSTERS.flyer.name], ['golem', MONSTERS.golem.icon, MONSTERS.golem.name], ['goblin', MONSTERS.goblin.icon, MONSTERS.goblin.name], ['matryoshka', MONSTERS.matryoshka.icon, 'Матрёшка (3→9→27)'], ['shellshed', MONSTERS.shellshed.icon, MONSTERS.shellshed.name], ['brood', MONSTERS.brood.icon, MONSTERS.brood.name], ['bomber', MONSTERS.bomber.icon, MONSTERS.bomber.name], ['blinker', MONSTERS.blinker.icon, MONSTERS.blinker.name]];
+      const beasts: [string, string, string][] = [['slime', MONSTERS.slime.icon, MONSTERS.slime.name], ['brute', MONSTERS.brute.icon, MONSTERS.brute.name], ['flyer', MONSTERS.flyer.icon, MONSTERS.flyer.name], ['golem', MONSTERS.golem.icon, MONSTERS.golem.name], ['goblin', MONSTERS.goblin.icon, MONSTERS.goblin.name], ['matryoshka', MONSTERS.matryoshka.icon, 'Матрёшка (3→9→27)'], ['shellshed', MONSTERS.shellshed.icon, MONSTERS.shellshed.name], ['brood', MONSTERS.brood.icon, MONSTERS.brood.name], ['bomber', MONSTERS.bomber.icon, MONSTERS.bomber.name], ['blinker', MONSTERS.blinker.icon, MONSTERS.blinker.name], ['caster', MONSTERS.caster.icon, MONSTERS.caster.name], ['raider', MONSTERS.raider.icon, MONSTERS.raider.name], ['champion', '👑', 'Элитный чемпион']];
       BOSS_NAMES.forEach((n, i) => beasts.push(['boss' + i, '💀', n]));
       h += '<div class="sec">Бестиарий · ' + S.bestiary.length + '/' + beasts.length + ' · +3% золота за каждого</div>';
       for (const [k, ic, n] of beasts) {
         const known = S.bestiary.includes(k), cl = S.claimedBeasts.includes(k);
-        h += this.card(known ? ic : '❔', known ? n : '???', k.startsWith('boss') ? 'босс' : '', known ? (cl ? 'Изучен ✔' : 'Новый вид!') : 'Ещё не встречен', known && !cl ? this.btn('claimBeast', k, '💎 +' + (k.startsWith('boss') ? 5 : 2), 'cry') : '', '', known ? '' : 'locked');
+        h += this.card(known ? ic : '❔', known ? n : '???', k.startsWith('boss') ? 'босс' : known ? (({ caster: 'щитует 3 союзников раз в 4.5 с', raider: 'летит над лужами', champion: '×2.8 HP · ворота ×1.6' } as Record<string, string>)[k] || '') : '', known ? (cl ? 'Изучен ✔' : 'Новый вид!') : 'Ещё не встречен', known && !cl ? this.btn('claimBeast', k, '💎 +' + (k.startsWith('boss') ? 5 : 2), 'cry') : '', '', known ? '' : 'locked');
       }
       title += ' <small>' + (claimU ? '🎁 ' + claimU : '') + '</small>';
     } else if (this.tab === 'goals' && sub === 'pass') {

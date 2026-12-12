@@ -13,9 +13,21 @@ export function hpDifficulty(w: number): number {
   return Math.exp(vl + (w - wl) * 0.04);
 }
 /** Боссы с 10-й волны плотнее. */
-export function bossHpMul(w: number): number { return w >= 10 ? 1.35 : 1; }
+export function bossHpMul(w: number): number { return w >= 10 ? 1.35 * 1.2 : w >= 5 ? 1.3 : 1; }
+/** V15: обычные враги с 6-й волны плотнее ещё на ×1.25 → ×1.35 к V14 (плавный вход 5→7). */
+export function hpExtra(w: number): number {
+  if (w <= 5) return 1;
+  if (w <= 7) return 1 + 0.25 * (w - 5) / 2;
+  return 1.25 + 0.1 * Math.min(1, (w - 7) / 43);
+}
+/** V15: урон по воротам +30%, чемпионы бьют ещё сильнее. */
+export const GATE_DMG = 1.3;
+export const GATE_TICKS = 3, GATE_TICK_FRAC = 0.4;
+export const CHAMP = { hp: 2.8, scale: 1.28, gate: 1.6, gold: 3 };
+/** Сколько элитных чемпионов в волне: с 6-й, каждая 3-я волна. */
+export function champCount(w: number): number { return w >= 6 && w % 3 === 0 ? Math.min(3, 1 + Math.floor((w - 6) / 12)) : 0; }
 /** Золото за убийство и бонус волны: с 6-й волны плавно до ~0.75 от прежнего. */
-export function goldTrim(w: number): number { return w <= 5 ? 1 : 1 - 0.25 * Math.min(1, (w - 5) / 3); }
+export function goldTrim(w: number): number { return (w <= 5 ? 1 : 1 - 0.25 * Math.min(1, (w - 5) / 3)) * (w >= 5 ? 0.85 : 1); } // V15: ещё −15% с 5-й волны
 /** Броня врагов: с 8-й волны растёт, и скачок на каждом новом ранге (10, 20, 30…). */
 export function resistOf(w: number, elite = false): number {
   if (w < 8) return 0;
@@ -50,4 +62,4 @@ export function bossGems(wave: number, biome: number, difficulty: number, cryMul
 export function awakenCost(tier: number): number { return 18 + tier * 4; }
 export const GEM_SURGE = 20, GEM_CRATE = 35, SURGE_SECONDS = 25;
 /** Звёздная пыль за перерождение. */
-export function dustForWave(w: number): number { return w < 15 ? 0 : Math.pow(w - 9, 1.45); }
+export function dustForWave(w: number): number { return w < 10 ? 0 : Math.pow(w - 9, 1.45); } // V15: перерождение окупается уже с 10-й волны, раз стена теперь ближе

@@ -11,8 +11,8 @@ import type { MonsterVisual } from './models';
  * Игра продолжает двигать «прокси»-объекты (root/body), а мы копируем их матрицы в InstancedMesh.
  */
 import { rankIndex, RANK_COLOR, RANK_EYE, eyeIntensity, STAGES } from '../enemies';
-type Arch = 'spider' | 'beast' | 'guard' | 'golem' | 'berserk' | 'shaman' | 'titan' | 'bat' | 'goblin' | 'matryoshka' | 'beetle' | 'brood' | 'bomber' | 'blinker';
-const ARCH_OF: Partial<Record<MonsterKind, Arch>> = { slime: 'spider', brute: 'beast', shield: 'guard', golem: 'golem', berserk: 'berserk', shaman: 'shaman', titan: 'titan', flyer: 'bat', goblin: 'goblin', matryoshka: 'matryoshka', shellshed: 'beetle', brood: 'brood', mite: 'spider', bomber: 'bomber', blinker: 'blinker' };
+type Arch = 'spider' | 'beast' | 'guard' | 'golem' | 'berserk' | 'shaman' | 'titan' | 'bat' | 'goblin' | 'matryoshka' | 'beetle' | 'brood' | 'bomber' | 'blinker' | 'runecaster' | 'wyvern';
+const ARCH_OF: Partial<Record<MonsterKind, Arch>> = { slime: 'spider', brute: 'beast', shield: 'guard', golem: 'golem', berserk: 'berserk', shaman: 'shaman', titan: 'titan', flyer: 'bat', goblin: 'goblin', matryoshka: 'matryoshka', shellshed: 'beetle', brood: 'brood', mite: 'spider', bomber: 'bomber', blinker: 'blinker', caster: 'runecaster', raider: 'wyvern' };
 const MAX = 96;
 export const CROWD_TIME = { value: 0 };
 
@@ -366,7 +366,63 @@ function blinker(): THREE.BufferGeometry { // Мерцающий сталкер:
   for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; b.add(OCT, 0xc09aff, { p: [Math.cos(a) * 0.7, 1.0 + i * 0.15, Math.sin(a) * 0.7], s: [0.07, 0.14, 0.07], glow: 1.8, limb: L_FLOAT, ph: i * 1.7 }); }
   return b.build();
 }
-const BUILD: Record<Arch, () => THREE.BufferGeometry> = { matryoshka, beetle, brood, bomber, blinker, spider, beast, guard: () => guard(true), golem: () => guard(false), berserk, shaman, titan, bat, goblin };
+
+function runecaster(): THREE.BufferGeometry { // V15: Рунный жрец — мантия, золотой гребень и парящий рунный тотем
+  const b = new GB(); const robe = 0xf1e9d6, teal = 0x1fb4d2, gold = 0xffc83a, dark = 0x0f1a26;
+  b.add(CONE, robe, { p: [0, 0.7, 0], s: [0.56, 1.4, 0.56], mask: 0.3, limb: L_ROBE, hip: 1.4 });
+  b.add(CYL6, gold, { p: [0, 0.1, 0], s: [0.55, 0.05, 0.55], limb: L_ROBE, hip: 1.4 });
+  b.add(CYL6, teal, { p: [0, 0.2, 0], s: [0.5, 0.03, 0.5], glow: 0.5, limb: L_ROBE, hip: 1.4 });
+  b.add(CYL6, teal, { p: [0, 0.78, 0], s: [0.27, 0.05, 0.27], glow: 0.6 });
+  b.add(BOX, gold, { p: [0, 0.62, -0.26], s: [0.1, 0.5, 0.03], glow: 0.4 });
+  for (const sx of [-1, 1]) b.add(SPH, gold, { p: [sx * 0.29, 1.2, 0], s: [0.15, 0.1, 0.15] });
+  b.add(SPH, robe, { p: [0, 1.5, 0.02], s: [0.25, 0.26, 0.25], mask: 0.3 });
+  b.add(SPH, dark, { p: [0, 1.47, -0.15], s: [0.17, 0.17, 0.1] });
+  for (const sx of [-1, 1]) b.add(SPH, 0x7affff, { p: [sx * 0.07, 1.49, -0.24], s: [0.045, 0.03, 0.03], glow: 2.4, eye: 1 });
+  b.add(CYL6, gold, { p: [0, 1.7, 0.02], s: [0.28, 0.045, 0.28], glow: 0.3 });
+  for (let i = -2; i <= 2; i++) b.add(CONE4, gold, { p: [i * 0.12, 1.98 - Math.abs(i) * 0.07, 0.06], s: [0.055, 0.44 - Math.abs(i) * 0.05, 0.055], r: [0.12, 0, -i * 0.3], glow: 0.5 });
+  b.add(OCT, 0x7affff, { p: [0, 1.74, -0.25], s: [0.05, 0.09, 0.04], glow: 2.4 });
+  for (const sx of [-1, 1]) {
+    b.seg([sx * 0.3, 1.18, 0], [sx * 0.44, 1.32, -0.44], 0.055, robe, { mask: 0.3 });
+    b.add(SPH, gold, { p: [sx * 0.45, 1.34, -0.47], s: [0.09, 0.09, 0.09], glow: 0.7 });
+  }
+  b.add(OCT, 0x7affff, { p: [0, 1.66, -0.8], s: [0.2, 0.34, 0.2], glow: 2.3, limb: L_FLOAT });
+  b.add(SPH, 0xeaffff, { p: [0, 1.66, -0.8], s: [0.09, 0.09, 0.09], glow: 2.9, limb: L_FLOAT });
+  b.add(CYL6, gold, { p: [0, 1.66, -0.8], s: [0.4, 0.014, 0.4], glow: 1.3, limb: L_FLOAT });
+  b.add(OCT, gold, { p: [0, 2.03, -0.8], s: [0.07, 0.12, 0.07], glow: 1.4, limb: L_FLOAT, ph: 1.3 });
+  b.add(OCT, gold, { p: [0, 1.29, -0.8], s: [0.07, 0.12, 0.07], r: [Math.PI, 0, 0], glow: 1.4, limb: L_FLOAT, ph: 2.6 });
+  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; b.add(BOX, teal, { p: [Math.cos(a) * 0.5, 1.66 + (i % 2) * 0.12, -0.8 + Math.sin(a) * 0.5], s: [0.09, 0.14, 0.02], r: [0, -a, 0], glow: 1.7, limb: L_FLOAT, ph: i * 1.6 }); }
+  return b.build();
+}
+function wyvern(): THREE.BufferGeometry { // V15: Крылатый налётчик — каменный виверн-горгулья
+  const b = new GB(); const stone = 0x8a78b0, memb = 0xc2506e, bone = 0x2a2030, horn = 0xf2ead2;
+  b.add(SPH2, stone, { p: [0, 0, 0.05], s: [0.34, 0.29, 0.56], mask: 1 });
+  b.add(SPH, stone, { p: [0, -0.03, -0.28], s: [0.3, 0.27, 0.3], mask: 1 });
+  b.add(SPH, 0xe8dcc0, { p: [0, -0.16, -0.18], s: [0.2, 0.1, 0.34], mask: 0.3 });
+  b.add(SPH, stone, { p: [0, 0.17, -0.46], s: [0.15, 0.16, 0.22], mask: 1 });
+  b.add(SPH, stone, { p: [0, 0.28, -0.68], s: [0.2, 0.17, 0.24], mask: 1 });
+  b.add(CONE, stone, { p: [0, 0.24, -0.9], s: [0.11, 0.22, 0.11], r: [-Math.PI / 2, 0, 0], mask: 1 });
+  for (const sx of [-1, 1]) {
+    b.add(CONE4, horn, { p: [sx * 0.13, 0.48, -0.6], s: [0.05, 0.34, 0.05], r: [0.85, 0, -sx * 0.3] });
+    b.add(CONE4, horn, { p: [sx * 0.07, 0.17, -0.97], s: [0.02, 0.07, 0.02], r: [Math.PI, 0, 0] });
+    b.add(SPH, 0xff6a2a, { p: [sx * 0.1, 0.33, -0.82], s: [0.05, 0.04, 0.035], glow: 2.2, eye: 1 });
+    b.seg([sx * 0.2, 0.12, -0.05], [sx * 0.95, 0.5, 0.0], 0.05, bone, { limb: L_WING });
+    b.seg([sx * 0.95, 0.5, 0.0], [sx * 1.95, 0.2, -0.12], 0.04, bone, { limb: L_WING });
+    b.seg([sx * 0.95, 0.5, 0.0], [sx * 1.85, 0.12, 0.75], 0.03, bone, { limb: L_WING });
+    b.seg([sx * 0.95, 0.5, 0.0], [sx * 1.25, 0.08, 0.95], 0.03, bone, { limb: L_WING });
+    b.add(BOX, memb, { p: [sx * 0.9, 0.2, 0.36], s: [1.35, 0.025, 0.85], r: [0, 0, sx * 0.1], mask: 0.25, limb: L_WING });
+    b.add(BOX, memb, { p: [sx * 1.62, 0.1, 0.36], s: [0.75, 0.02, 0.8], r: [0, sx * 0.22, 0], mask: 0.25, limb: L_WING });
+    b.add(CONE4, horn, { p: [sx * 0.95, 0.58, -0.02], s: [0.04, 0.16, 0.04], limb: L_WING });
+    b.seg([sx * 0.16, -0.14, 0.15], [sx * 0.2, -0.42, -0.02], 0.055, stone);
+    for (let j = -1; j <= 1; j++) b.add(CONE4, horn, { p: [sx * 0.2 + j * 0.05, -0.5, -0.1], s: [0.025, 0.12, 0.025], r: [Math.PI + 0.4, 0, j * 0.3] });
+  }
+  b.add(OCT, 0xff6a2a, { p: [0, -0.04, -0.5], s: [0.06, 0.1, 0.05], glow: 1.8 });
+  for (let i = 0; i < 4; i++) b.add(CONE4, horn, { p: [0, 0.3 - i * 0.015, -0.12 + i * 0.2], s: [0.04, 0.15 - i * 0.015, 0.04], mask: 0.1 });
+  b.seg([0, 0, 0.45], [0, -0.06, 0.95], 0.1, 0x7a6aa0);
+  b.seg([0, -0.06, 0.95], [0, 0.04, 1.4], 0.065, 0x7a6aa0);
+  b.add(OCT, horn, { p: [0, 0.05, 1.55], s: [0.13, 0.035, 0.22], glow: 0.3 });
+  return b.build();
+}
+const BUILD: Record<Arch, () => THREE.BufferGeometry> = { matryoshka, beetle, brood, bomber, blinker, runecaster, wyvern, spider, beast, guard: () => guard(true), golem: () => guard(false), berserk, shaman, titan, bat, goblin };
 
 // ---------- материал с вершинной анимацией ----------
 function crowdMaterial(): THREE.MeshStandardMaterial {
@@ -441,7 +497,7 @@ function crowdMaterial(): THREE.MeshStandardMaterial {
 }
 
 // ---------- пул ----------
-interface Entry { st: number[]; eye: THREE.Color; eyeI: number; style: number; gait: number; arch: Arch; root: THREE.Object3D; body: THREE.Object3D; flash: THREE.MeshStandardMaterial; tint: THREE.Color; shield?: THREE.Object3D; seen: boolean; age: number; seed: number }
+interface Entry { st: number[]; eye: THREE.Color; eyeI: number; style: number; gait: number; arch: Arch; root: THREE.Object3D; body: THREE.Object3D; flash: THREE.MeshStandardMaterial; tint: THREE.Color; shield?: THREE.Object3D; seen: boolean; age: number; seed: number; champ?: boolean }
 interface Pool { iS: THREE.InstancedBufferAttribute; iB: THREE.InstancedBufferAttribute; iEye: THREE.InstancedBufferAttribute; mesh: THREE.InstancedMesh; iA: THREE.InstancedBufferAttribute; iTint: THREE.InstancedBufferAttribute; iFlash: THREE.InstancedBufferAttribute }
 let scene: THREE.Scene | null = null;
 const pools = new Map<Arch, Pool>();
@@ -469,25 +525,27 @@ function pool(a: Arch): Pool {
 export function isCrowdKind(k: MonsterKind) { return !!ARCH_OF[k] && !!scene; }
 
 /** Прокси-визуал врага: пустые root/body, которые двигает игра; рисует их пул. */
-export function makeCrowdMonster(kind: MonsterKind, palette: number[], opt?: { rank: number; stage: number; elite: boolean }): MonsterVisual {
+export function makeCrowdMonster(kind: MonsterKind, palette: number[], opt?: { rank: number; stage: number; elite: boolean; champ?: boolean }): MonsterVisual {
   const arch = ARCH_OF[kind]!;
   pool(arch);
-  const rank = opt?.rank ?? 0, stage = opt?.stage ?? 0, elite = !!opt?.elite;
+  const rank = opt?.rank ?? 0, stage = opt?.stage ?? 0, elite = !!opt?.elite, champ = !!opt?.champ;
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
-  if (kind === 'flyer') body.position.y = 1.5;
+  if (kind === 'flyer') body.position.y = 1.5; else if (kind === 'raider') body.position.y = 1.15;
   const flash = new THREE.MeshStandardMaterial();
-  const tintHex = kind === 'slime' || kind === 'shaman' || kind === 'brood' || kind === 'bomber' ? palette[0] : kind === 'brute' || kind === 'shield' || kind === 'flyer' || kind === 'matryoshka' ? palette[1] : kind === 'golem' || kind === 'titan' || kind === 'shellshed' || kind === 'mite' || kind === 'blinker' ? palette[2] : 0xffffff;
+  const tintHex = kind === 'slime' || kind === 'shaman' || kind === 'brood' || kind === 'bomber' || kind === 'caster' ? palette[0] : kind === 'brute' || kind === 'shield' || kind === 'flyer' || kind === 'raider' || kind === 'matryoshka' ? palette[1] : kind === 'golem' || kind === 'titan' || kind === 'shellshed' || kind === 'mite' || kind === 'blinker' ? palette[2] : 0xffffff;
   const tint = new THREE.Color(tintHex).lerp(new THREE.Color(0xffffff), 0.12);
   const ri = rankIndex(rank);
   if (ri > 0) tint.lerp(new THREE.Color(RANK_COLOR[ri]), 0.72);
   if (kind === 'matryoshka') { if (stage === 4) tint.lerp(new THREE.Color(0xffc83a), 0.6); else if (stage > 0 && stage < 3) tint.lerp(new THREE.Color(0xffffff), (3 - stage) * 0.14); }
   if (kind === 'mite') tint.lerp(new THREE.Color(0xff8a3a), 0.5);
-  const special = kind === 'matryoshka' || kind === 'shellshed' || kind === 'brood' || kind === 'mite' || kind === 'bomber' || kind === 'blinker';
+  if (champ) tint.lerp(new THREE.Color(0xff7a5a), 0.22);
+  const special = kind === 'matryoshka' || kind === 'shellshed' || kind === 'brood' || kind === 'mite' || kind === 'bomber' || kind === 'blinker' || kind === 'caster' || kind === 'raider';
   const eye = new THREE.Color(); let eyeI = 0;
-  if (ri > 0 || elite || special) {
-    eye.set(ri > 0 ? RANK_EYE[ri] : kind === 'matryoshka' ? 0x40ffd8 : kind === 'shellshed' ? 0xffcc40 : kind === 'brood' ? 0xff40a0 : kind === 'mite' ? 0xff6a3a : kind === 'bomber' ? 0xffe040 : kind === 'blinker' ? 0x7ae8ff : 0xffb02a);
+  if (ri > 0 || elite || special || champ) {
+    eye.set(ri > 0 ? RANK_EYE[ri] : kind === 'matryoshka' ? 0x40ffd8 : kind === 'shellshed' ? 0xffcc40 : kind === 'brood' ? 0xff40a0 : kind === 'mite' ? 0xff6a3a : kind === 'bomber' ? 0xffe040 : kind === 'blinker' ? 0x7ae8ff : kind === 'caster' ? 0x7affff : kind === 'raider' ? 0xff6a2a : 0xffb02a);
     eyeI = eyeIntensity(rank + (elite ? 1 : 0)) * (kind === 'mite' ? 0.8 : 1);
   }
+  if (champ) { eyeI = Math.max(eyeI, 3.4); eye.set(0xff2a1a); }
   let shield: THREE.Object3D | undefined, ring: THREE.Object3D | undefined;
   if (kind === 'shield') { shield = new THREE.Object3D(); shield.position.set(0, 0.95, -0.65); body.add(shield); }
   if (kind === 'shaman') {
@@ -495,7 +553,7 @@ export function makeCrowdMonster(kind: MonsterKind, palette: number[], opt?: { r
     rg.rotation.x = -Math.PI / 2; rg.position.y = 0.06; root.add(rg); ring = rg;
   }
   void STAGES;
-  entries.push({ st: [0, 0, 0, 0], arch, root, body, flash, tint, shield, seen: false, age: 0, seed: Math.random() * 6.28, eye, eyeI, style: kind === 'matryoshka' ? 1 : 0, gait: kind === 'flyer' ? 0.2 : kind === 'mite' ? 1.4 : kind === 'bomber' ? 1.5 : kind === 'blinker' ? 0.4 : 1 });
+  entries.push({ st: [0, 0, 0, 0], arch, root, body, flash, tint, shield, seen: false, age: 0, seed: Math.random() * 6.28, eye, eyeI, champ, style: kind === 'matryoshka' ? 1 : 0, gait: kind === 'flyer' || kind === 'raider' ? 0.2 : kind === 'mite' ? 1.4 : kind === 'bomber' ? 1.5 : kind === 'blinker' ? 0.4 : 1 });
   return { root, body, flashMats: [flash], shield, ring };
 }
 export function crowdShadow(m: THREE.Mesh) { if (!blob) return; m.visible = false; shadows.push({ m, seen: false, age: 0 }); }
@@ -516,7 +574,7 @@ export function crowdSync(t: number) {
     p.iA.setXYZW(n, ph, e.shield ? (e.shield.visible ? 1 : 0) : 1, e.seed, ((e.root.userData.st2 as number[] | undefined) || [0, 0, 0])[2]);
     p.iTint.setXYZ(n, e.tint.r, e.tint.g, e.tint.b);
     p.iB.setXYZW(n, e.style, (e.root.userData.shed as number) || 0, e.gait, ((e.root.userData.st2 as number[] | undefined) || [0, 0, 0])[e.arch === 'blinker' ? 0 : 1]);
-    if (e.root.userData.rage) p.iEye.setXYZW(n, 1, 0.12, 0.08, 3.4); else if (e.eyeI > 0) p.iEye.setXYZW(n, e.eye.r, e.eye.g, e.eye.b, e.eyeI); else p.iEye.setXYZW(n, 0, 0, 0, 0);
+    if (e.champ) { const kq = 0.5 + 0.5 * Math.sin(t * 3.2 + e.seed); p.iEye.setXYZW(n, 1, 0.12 + 0.62 * kq, 0.1 + 0.1 * kq, 3.6 + 1.2 * Math.sin(t * 7 + e.seed)); } else if (e.root.userData.rage) p.iEye.setXYZW(n, 1, 0.12, 0.08, 3.4); else if (e.eyeI > 0) p.iEye.setXYZW(n, e.eye.r, e.eye.g, e.eye.b, e.eyeI); else p.iEye.setXYZW(n, 0, 0, 0, 0);
     const ud = e.root.userData; const tg = ud.st as number[] | undefined;
     for (let q = 0; q < 4; q++) e.st[q] += ((tg ? tg[q] : 0) - e.st[q]) * 0.35;
     p.iS.setXYZW(n, e.st[0], e.st[1], e.st[2], e.st[3]);
@@ -549,7 +607,7 @@ export function crowdStats() {
       if (p.iB.getW(i) > 0.3 && p.mesh.name === 'crowd-blinker') shimmer++; if (p.iA.getW(i) > 0.2) recoil++;
     }
   }
-  return { archetypes: draws, instances: inst, glowingEyes: eyes, shadows: blob ? blob.count : 0, ice, fire, poison, daze, shimmer, recoil, stars: stars ? stars.count : 0, starsVisible: !!stars && stars.visible };
+  return { archetypes: draws, instances: inst, glowingEyes: eyes, shadows: blob ? blob.count : 0, ice, fire, poison, daze, shimmer, recoil, stars: stars ? stars.count : 0, starsVisible: !!stars && stars.visible, ...auraStats() };
 }
 
 // ---------- общий инстансный меш «звёздочек оглушения» (+1 вызов отрисовки на всех) ----------
@@ -580,3 +638,46 @@ export function setStunStars(list: { x: number; y: number; z: number; s: number 
   }
   stars.count = n; stars.visible = n > 0; if (n) stars.instanceMatrix.needsUpdate = true;
 }
+
+
+// ---------- V15: общий инстансный меш колец (аура чемпионов, ореол Эгиды) + полоски щита: +2 вызова отрисовки на всех ----------
+let auraRings: THREE.InstancedMesh | null = null, auraBars: THREE.InstancedMesh | null = null;
+const _ac = new THREE.Color(), _aq = new THREE.Quaternion(), _ae = new THREE.Euler(), _ap = new THREE.Vector3(), _as = new THREE.Vector3(), _am = new THREE.Matrix4(), _ar = new THREE.Vector3();
+export function setAuraFx(champs: { x: number; y: number; z: number; s: number }[], shields: { x: number; y: number; z: number; s: number; f: number }[], t: number, camQ: THREE.Quaternion) {
+  if (!scene) return;
+  if (!auraRings) {
+    auraRings = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.05, 6, 30), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 96);
+    auraRings.count = 0; auraRings.visible = false; auraRings.frustumCulled = false; auraRings.name = 'aura-rings'; auraRings.renderOrder = 3;
+    auraRings.setColorAt(0, _ac.set(0xffffff)); scene.add(auraRings);
+    auraBars = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false }), 64);
+    auraBars.count = 0; auraBars.visible = false; auraBars.frustumCulled = false; auraBars.name = 'aegis-bars'; auraBars.renderOrder = 6;
+    auraBars.setColorAt(0, _ac.set(0xffffff)); scene.add(auraBars);
+  }
+  const R = auraRings!, B = auraBars!; let n = 0, nb = 0;
+  const put = (x: number, y: number, z: number, rx: number, ry: number, rz: number, sc: number, r: number, g: number, bl: number) => {
+    if (n >= 96) return; _ap.set(x, y, z); _ae.set(rx, ry, rz); _aq.setFromEuler(_ae); _as.set(sc, sc, sc * 1.4);
+    _am.compose(_ap, _aq, _as); R.setMatrixAt(n, _am); _ac.setRGB(r, g, bl); R.setColorAt(n, _ac); n++;
+  };
+  for (let i = 0; i < champs.length; i++) {
+    const c = champs[i]; const pu = 0.5 + 0.5 * Math.sin(t * 3.4 + i * 1.7), br = 0.55 + 0.45 * Math.sin(t * 6 + i);
+    put(c.x, 0.09, c.z, Math.PI / 2, 0, 0, c.s * (0.82 + 0.1 * pu), 1.0 * br, 0.1 + 0.5 * pu * br, 0.08);
+    put(c.x, 0.1, c.z, Math.PI / 2, 0, 0, c.s * (1.2 + 0.1 * pu), 0.5 * br, 0.05, 0.04);
+    put(c.x, c.y + 0.22 * c.s, c.z, Math.PI / 2 + 0.22 * Math.sin(t * 2.3 + i), t * 1.6, 0, c.s * 0.27, 1.0, 0.75 + 0.2 * pu, 0.22);
+  }
+  _ar.set(1, 0, 0).applyQuaternion(camQ);
+  for (let i = 0; i < shields.length; i++) {
+    const a = shields[i]; const q = 0.75 + 0.25 * Math.sin(t * 5 + i * 2), hot = 0.35 + 0.65 * a.f;
+    const cy = a.y * 0.55;
+    put(a.x, cy, a.z, 1.05 + 0.18 * Math.sin(t * 1.9 + i), t * 1.8 + i, 0, a.s * 0.82, (0.15 + 0.85 * (1 - a.f)) * hot * q, (0.95 - 0.15 * (1 - a.f)) * hot * q, (1.0 - 0.8 * (1 - a.f)) * hot * q);
+    put(a.x, cy, a.z, -0.95 + 0.18 * Math.sin(t * 2.4 + i), -t * 1.3 + i, 0.5, a.s * 0.7, (0.15 + 0.85 * (1 - a.f)) * hot * q, (0.8 + 0.1 * a.f) * hot * q, (0.9 - 0.7 * (1 - a.f)) * hot * q);
+    if (nb + 2 <= 64) {
+      const W = 0.95 * a.s, y = a.y + 0.45 * a.s;
+      _ap.set(a.x, y, a.z); _aq.copy(camQ); _as.set(W + 0.05, 0.13, 0.03); _am.compose(_ap, _aq, _as); B.setMatrixAt(nb, _am); _ac.setRGB(0.04, 0.08, 0.12); B.setColorAt(nb, _ac); nb++;
+      const fw = Math.max(0.001, W * a.f); _ap.set(a.x - _ar.x * (W - fw) / 2, y - _ar.y * (W - fw) / 2, a.z - _ar.z * (W - fw) / 2);
+      _as.set(fw, 0.09, 0.04); _am.compose(_ap, _aq, _as); B.setMatrixAt(nb, _am); _ac.setRGB(0.3 + 0.7 * (1 - a.f), 0.95, 1.0 - 0.8 * (1 - a.f)); B.setColorAt(nb, _ac); nb++;
+    }
+  }
+  R.count = n; R.visible = n > 0; if (n) { R.instanceMatrix.needsUpdate = true; if (R.instanceColor) R.instanceColor.needsUpdate = true; }
+  B.count = nb; B.visible = nb > 0; if (nb) { B.instanceMatrix.needsUpdate = true; if (B.instanceColor) B.instanceColor.needsUpdate = true; }
+}
+export function auraStats() { return { rings: auraRings && auraRings.visible ? auraRings.count : 0, bars: auraBars && auraBars.visible ? auraBars.count : 0 }; }

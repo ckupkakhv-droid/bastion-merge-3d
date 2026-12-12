@@ -86,6 +86,7 @@ export class World {
   cannonHead = new THREE.Group();
   cannonMuzzle = new THREE.Object3D();
   cannonRecoil = 0;
+  wallShake = 0;
   cannonMuzzle2 = new THREE.Object3D();
   metaGroup = new THREE.Group();
   meta: { twin: boolean; rank: number; aura: number | null; cosmic: boolean; pylons: boolean } = { twin: false, rank: 1, aura: null, cosmic: false, pylons: false };
@@ -803,6 +804,7 @@ export class World {
     // главная пушка: откат
     this.cannonRecoil = Math.max(0, this.cannonRecoil - dt * 6);
     this.cannonHead.position.z = this.cannonRecoil * 0.25;
+    if (this.wallShake > 0 || this.bastion.position.x !== 0) { this.wallShake = Math.max(0, this.wallShake - dt * 2.5); this.bastion.position.x = this.wallShake > 0.01 ? Math.sin(t * 95) * 0.06 * this.wallShake : 0; }
     // мета-визуал
     for (const o of this.metaGroup.children) {
       if (o.userData.auraSpin) o.rotation.z = t * 0.4 * o.userData.auraSpin;

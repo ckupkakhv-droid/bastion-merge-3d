@@ -12,8 +12,9 @@ import { initDebug } from './debug';
 import * as meta from './meta';
 import { installIcons } from './ui/icons';
 import * as BAL from './balance';
-import { monsterHp, goldPerKill, UPGRADES } from './config';
-import { initCrowd, crowdSync, crowdStats, setStunStars } from './scene/crowdEnemies';
+import { monsterHp, goldPerKill, UPGRADES, biomeIndexForWave, MONSTERS } from './config';
+import { WALL_Z } from './scene/world';
+import { initCrowd, crowdSync, crowdStats, setStunStars, setAuraFx } from './scene/crowdEnemies';
 import { UNIT_TIME } from './scene/models';
 
 async function boot() {
@@ -73,7 +74,7 @@ async function boot() {
     shakeOff.set((Math.random() - 0.5) * tr * 1.2, (Math.random() - 0.5) * tr * 0.9, (Math.random() - 0.5) * tr * 0.6);
     world.camera.position.copy(world.camBase).lerp(world.camLook, world.punch * 0.05).add(shakeOff);
     world.camera.lookAt(world.camLook);
-    UNIT_TIME.value = t; setStunStars(game.starList, t); crowdSync(t);
+    UNIT_TIME.value = t; setStunStars(game.starList, t); setAuraFx(game.champList, game.aegisList, t, world.camera.quaternion); crowdSync(t);
     world.renderer.render(world.scene, world.camera);
     dbg?.(dt);
   }
@@ -88,7 +89,7 @@ async function boot() {
     game, world, fx, ui, meta, ads: AdSDK, get state() { return S; },
     reset() { localStorage.removeItem(SAVE_KEY); setState(freshState()); location.reload(); },
     info: () => ({ calls: world.renderer.info.render.calls, tris: world.renderer.info.render.triangles }),
-    hybrids: HYBRIDS, triples: TRIPLES, crowd: crowdStats, bal: { ...BAL, monsterHp, goldPerKill, UPGRADES },
+    hybrids: HYBRIDS, triples: TRIPLES, crowd: crowdStats, bal: { ...BAL, monsterHp, goldPerKill, UPGRADES, biomeIndexForWave, MONSTERS, WALL_Z },
   };
 }
 
