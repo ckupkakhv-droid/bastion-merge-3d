@@ -1,4 +1,5 @@
 // Игровые данные и баланс. Все числа здесь — их удобно подкручивать.
+import { hpDifficulty, goldTrim } from './balance';
 
 export type AttackKind =
   | 'bolt' | 'shell' | 'flame' | 'frost' | 'tesla' | 'rocket'
@@ -108,23 +109,23 @@ export function monsterHp(wave: number): number {
   const onboard = wave <= 4 ? 0.62 + wave * 0.06 : 1;
   let hp = 8 * Math.pow(1.2, Math.min(wave, 9) - 1);
   if (wave > 9) hp *= Math.pow(1.245, wave - 9);
-  return hp * onboard * (1 + wave * 0.012);
+  return hp * onboard * (1 + wave * 0.012) * hpDifficulty(wave); // V14: волны 5+ заметно плотнее
 }
 export function goldPerKill(wave: number): number {
-  return 2 * Math.pow(1.152, wave - 1) * (wave <= 4 ? 1.25 : 1); // V12: щедрый старт (волны 1–4)
+  return 2 * Math.pow(1.152, wave - 1) * (wave <= 4 ? 1.25 : 1) * goldTrim(wave); // V12: щедрый старт 1–4; V14: с 6-й волны ~0.75×
 }
 
 // --------- Апгрейды (золото) ---------
 export type UpgradeId = 'spawnTier' | 'spawnSpeed' | 'grid' | 'damage' | 'crit' | 'hp' | 'gold';
 export interface UpgradeDef { id: UpgradeId; name: string; icon: string; base: number; growth: number; max: number; }
 export const UPGRADES: UpgradeDef[] = [
-  { id: 'damage', name: 'Мощь залпа', icon: '⚔️', base: 15, growth: 1.42, max: 999 },
-  { id: 'spawnSpeed', name: 'Скорость призыва', icon: '⏱️', base: 20, growth: 1.55, max: 25 },
+  { id: 'damage', name: 'Мощь залпа', icon: '⚔️', base: 15, growth: 1.52, max: 999 },
+  { id: 'spawnSpeed', name: 'Скорость призыва', icon: '⏱️', base: 20, growth: 1.62, max: 25 },
   { id: 'grid', name: 'Новая клетка', icon: '🧱', base: 120, growth: 3.6, max: 6 },
-  { id: 'spawnTier', name: 'Уровень призыва', icon: '⭐', base: 400, growth: 7.5, max: 9 },
-  { id: 'crit', name: 'Шанс крита', icon: '🎯', base: 60, growth: 1.7, max: 20 },
-  { id: 'hp', name: 'Стены бастиона', icon: '🛡️', base: 40, growth: 1.55, max: 999 },
-  { id: 'gold', name: 'Добыча золота', icon: '🪙', base: 80, growth: 1.62, max: 999 },
+  { id: 'spawnTier', name: 'Уровень призыва', icon: '⭐', base: 400, growth: 8, max: 9 },
+  { id: 'crit', name: 'Шанс крита', icon: '🎯', base: 60, growth: 1.75, max: 20 },
+  { id: 'hp', name: 'Стены бастиона', icon: '🛡️', base: 40, growth: 1.56, max: 999 },
+  { id: 'gold', name: 'Добыча золота', icon: '🪙', base: 80, growth: 1.66, max: 999 },
 ];
 
 // --------- Технологии (кристаллы) ---------
@@ -189,14 +190,14 @@ export const PRESTIGE_WAVE = 15;
 export type QuestStat = 'kills' | 'merges' | 'spawns' | 'bosses' | 'ads' | 'skills' | 'taps' | 'waves';
 export interface QuestTpl { stat: QuestStat; text: string; goal: number; reward: number; icon: string; }
 export const QUEST_POOL: QuestTpl[] = [
-  { stat: 'kills', text: 'Победи монстров', goal: 150, reward: 6, icon: '💀' },
-  { stat: 'merges', text: 'Сделай слияний', goal: 40, reward: 6, icon: '♻️' },
-  { stat: 'spawns', text: 'Призови юнитов', goal: 60, reward: 5, icon: '✨' },
-  { stat: 'bosses', text: 'Победи боссов', goal: 2, reward: 8, icon: '👑' },
-  { stat: 'ads', text: 'Получи бонус за рекламу', goal: 1, reward: 6, icon: '📺' },
-  { stat: 'skills', text: 'Используй навыки', goal: 5, reward: 6, icon: '☄️' },
-  { stat: 'taps', text: 'Нанеси удары пальцем', goal: 100, reward: 5, icon: '👆' },
-  { stat: 'waves', text: 'Пройди волн', goal: 8, reward: 7, icon: '🌊' },
+  { stat: 'kills', text: 'Победи монстров', goal: 150, reward: 4, icon: '💀' },
+  { stat: 'merges', text: 'Сделай слияний', goal: 40, reward: 4, icon: '♻️' },
+  { stat: 'spawns', text: 'Призови юнитов', goal: 60, reward: 3, icon: '✨' },
+  { stat: 'bosses', text: 'Победи боссов', goal: 2, reward: 6, icon: '👑' },
+  { stat: 'ads', text: 'Получи бонус за рекламу', goal: 1, reward: 4, icon: '📺' },
+  { stat: 'skills', text: 'Используй навыки', goal: 5, reward: 4, icon: '☄️' },
+  { stat: 'taps', text: 'Нанеси удары пальцем', goal: 100, reward: 3, icon: '👆' },
+  { stat: 'waves', text: 'Пройди волн', goal: 8, reward: 5, icon: '🌊' },
 ];
 
 // --------- Достижения ---------

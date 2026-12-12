@@ -120,10 +120,10 @@ export const SKINS: Record<string, { name: string; color: number; css: string }>
   cosmic: { name: 'Космический бастион', color: 0xb06aff, css: '#b06aff' },
 };
 export const PASS: PassStep[] = [
-  { t: 'cry', n: 10 }, { t: 'shards', n: 4 }, { t: 'mega', n: 1 }, { t: 'dust', n: 3 }, { t: 'skin', n: 25, skin: 'emerald', major: true },
-  { t: 'cry', n: 20 }, { t: 'shards', n: 6 }, { t: 'chest', n: 1 }, { t: 'mega', n: 1 }, { t: 'skin', n: 30, skin: 'fire', major: true },
-  { t: 'cry', n: 30 }, { t: 'dust', n: 6 }, { t: 'shards', n: 10 }, { t: 'mega', n: 2 }, { t: 'chest', n: 2, major: true },
-  { t: 'cry', n: 45 }, { t: 'dust', n: 10 }, { t: 'shards', n: 15 }, { t: 'mega', n: 2 }, { t: 'skin', n: 60, skin: 'neon', major: true },
+  { t: 'cry', n: 7 }, { t: 'shards', n: 4 }, { t: 'mega', n: 1 }, { t: 'dust', n: 3 }, { t: 'skin', n: 16, skin: 'emerald', major: true },
+  { t: 'cry', n: 14 }, { t: 'shards', n: 6 }, { t: 'chest', n: 1 }, { t: 'mega', n: 1 }, { t: 'skin', n: 20, skin: 'fire', major: true },
+  { t: 'cry', n: 20 }, { t: 'dust', n: 6 }, { t: 'shards', n: 10 }, { t: 'mega', n: 2 }, { t: 'chest', n: 2, major: true },
+  { t: 'cry', n: 30 }, { t: 'dust', n: 10 }, { t: 'shards', n: 15 }, { t: 'mega', n: 2 }, { t: 'skin', n: 38, skin: 'neon', major: true },
 ];
 export function passNeed(i: number): number { let s = 0; for (let k = 0; k <= i; k++) s += 100 + k * 40; return s; }
 export function passReady(i: number): boolean { return S.passPts >= passNeed(i) && !S.passClaimed.includes(i); }

@@ -188,7 +188,7 @@ export function refreshDaily() {
     for (let i = 0; i < 3 && pool.length; i++) {
       const q = pool.splice(Math.floor(rnd() * pool.length), 1)[0];
       const scale = 1 + Math.floor(S.prestiges * 0.5);
-      S.quests.push({ stat: q.stat, goal: q.goal * scale, reward: q.reward * (1 + S.prestiges), text: q.text, icon: q.icon, start: stat(q.stat), claimed: false });
+      S.quests.push({ stat: q.stat, goal: q.goal * scale, reward: Math.round(q.reward * (1 + 0.5 * S.prestiges)), text: q.text, icon: q.icon, start: stat(q.stat), claimed: false });
     }
     S.questDay = day;
   }
@@ -197,12 +197,12 @@ export function refreshDaily() {
 // ---------- V7: 7-дневная серия входа ----------
 export const LOGIN_REWARDS: { icon: string; short: string; text: string }[] = [
   { icon: '🪙', short: '500', text: '500 🪙' },
-  { icon: '💎', short: '15', text: '15 💎' },
+  { icon: '💎', short: '10', text: '10 💎' },
   { icon: '🔷', short: '10', text: '10 осколков реликвий' },
-  { icon: '💎', short: '30', text: '30 💎' },
+  { icon: '💎', short: '20', text: '20 💎' },
   { icon: '🎁', short: 'Мега', text: 'Бесплатный Мега-ящик' },
-  { icon: '🔷', short: '25+50💎', text: '25 осколков + 50 💎' },
-  { icon: '⭐', short: 'T5+100💎', text: '★ Золотой юнит T5 + 100 💎' },
+  { icon: '🔷', short: '25+35💎', text: '25 осколков + 35 💎' },
+  { icon: '⭐', short: 'T5+75💎', text: '★ Золотой юнит T5 + 75 💎' },
 ];
 export function loginInfo(): { next: number; claimable: boolean; day: number } {
   const ls = S.loginStreak; const today = todayKey();

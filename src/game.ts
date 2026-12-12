@@ -13,6 +13,7 @@ import { makeUnit, makeMonster, type UnitVisual, type MonsterVisual } from './sc
 import { crowdShadow } from './scene/crowdEnemies';
 import { sfx, haptic } from './systems/audio';
 import { rankOf, rankScale, rankHpMul, rankGoldMul, STAGES } from './enemies';
+import { bossHpMul, resistOf, armorPierce, enemyPace, spawnGapMul, waveCount, upgradeCostCurve, summonCostCurve, bossGems, dustForWave, GEM_SURGE, GEM_CRATE, SURGE_SECONDS } from './balance';
 import { AdSDK, type AdPlacement } from './systems/ads';
 import { rollDraft, type PerkId } from './perks';
 import { META_KEYS } from './state';
@@ -27,7 +28,7 @@ export interface Monster {
   shieldHp: number; healT: number; phase: number; weakT: number; weakOpen: number; stagger: number; raid: boolean; trailT: number;
   shred?: number; shredT?: number; killEl?: DeathEl; popT?: number; roarT?: number; caravan?: boolean; chest?: boolean;
   stage: number; rank: number; elite: boolean; armor: number; shedDone: boolean; shedP: number; broodT: number; popIn: number; kid: boolean;
-  dazeT: number; stunT: number; stunCd: number; recoil: number; landT: number; blinkT: number; blinks: number; shimT: number;
+  resist: number; dazeT: number; stunT: number; stunCd: number; recoil: number; landT: number; blinkT: number; blinks: number; shimT: number;
 }
 const EL_POP: Partial<Record<string, [string, string]>> = { cryo: ['❄️ ЛЁД', 'st-ice'], pyro: ['🔥 ОЖОГ', 'st-burn'], acid: ['☣️ ЯД', 'st-poison'], void: ['🌀 РАЗЛОМ', 'st-void'], volt: ['⚡ ШОК', 'st-volt'] };
 interface Projectile {
@@ -255,10 +256,10 @@ export class Game {
   }
   refreshStats() { this.st = this.computeStats(); if (this.world) this.updateEvolution(); }
 
-  upgradeCost(id: UpgradeId): number { const d = UPGRADES.find(x => x.id === id)!; return Math.ceil(d.base * Math.pow(d.growth, S.upgrades[id])); }
+  upgradeCost(id: UpgradeId): number { const d = UPGRADES.find(x => x.id === id)!; return upgradeCostCurve(id, d.base, d.growth, S.upgrades[id]); }
   techCost(id: TechId): number { const d = TECHS.find(x => x.id === id)!; return Math.ceil(d.base * Math.pow(d.growth, S.techs[id])); }
   talentCost(id: TalentId): number { const d = TALENTS.find(x => x.id === id)!; return Math.ceil(d.base * Math.pow(d.growth, S.talents[id])); }
-  spawnGoldCost(): number { return Math.ceil(12 * Math.pow(1.12, stat('goldSpawnsRun')) * Math.pow(1.6, S.upgrades.spawnTier) * Math.pow(0.92, node('eco'))); }
+  spawnGoldCost(): number { return summonCostCurve(stat('goldSpawnsRun'), S.upgrades.spawnTier, node('eco')); }
   autoMergeActive(): boolean { return (S.techs.autoMerge > 0 && S.autoMergeOn) || S.talents.permMerge > 0 && S.autoMergeOn || this.trialMergeT > 0; }
   autoMergeInterval(): number { return Math.max(0.35, 2.6 * Math.pow(0.82, S.techs.mergeSpeed) * Math.pow(0.85, node('hyper'))); }
   bastionStage(): number {
@@ -268,7 +269,7 @@ export class Game {
   prestigeDust(): number {
     const w = S.maxWaveRun;
     if (w < PRESTIGE_WAVE) return 0;
-    return Math.floor(Math.pow(w - 9, 1.35) * (1 + 0.08 * S.relics.compass) * DIFFICULTIES[S.difficulty].reward);
+    return Math.floor(dustForWave(w) * (1 + 0.08 * S.relics.compass) * DIFFICULTIES[S.difficulty].reward);
   }
 
   // ================= старт =================
@@ -435,9 +436,9 @@ export class Game {
   discoverHybrid(h: HybridDef) {
     if (S.discoveredHybrids.includes(h.id)) return;
     S.discoveredHybrids.push(h.id);
-    S.crystals += 5;
+    S.crystals += 3;
     if (h.legendary) this.slowMo(0.42);
-    this.hooks.toast('✨ ОТКРЫТ ГИБРИД: ' + h.name + '! +5 💎');
+    this.hooks.toast('✨ ОТКРЫТ ГИБРИД: ' + h.name + '! +3 💎');
     setTimeout(() => this.hooks.banner(h.legendary ? '👑 ЛЕГЕНДАРНОЕ ПРОБУЖДЕНИЕ!' : '🧬 НОВЫЙ ГИБРИД!', h.icon + ' ' + h.name + ' · ' + h.desc, h.legendary ? 'gold' : 'unit'), 300);
   }
   // ================= V9: ТРОЙНОЙ СИНТЕЗ =================
@@ -491,8 +492,8 @@ export class Game {
   discoverTriple(h: HybridDef) {
     if (S.discoveredTriples.includes(h.id)) return;
     S.discoveredTriples.push(h.id);
-    S.crystals += 10;
-    this.hooks.toast('🔱 ОТКРЫТ ТРОЙНОЙ СИНТЕЗ: ' + h.name + '! +10 💎');
+    S.crystals += 6;
+    this.hooks.toast('🔱 ОТКРЫТ ТРОЙНОЙ СИНТЕЗ: ' + h.name + '! +6 💎');
     setTimeout(() => this.hooks.banner('🔱 ТРОЙНОЙ СИНТЕЗ!', h.icon + ' ' + h.name + ' · ' + h.formula + ' · ' + h.desc, 'gold'), 300);
   }
   /** Отладка: поставить 3 соседние турели для рецепта (по умолчанию 2🔥+1⚡ → Плазмогром). Возвращает клетки A (тащить), B (цель), C (сосед). */
@@ -588,7 +589,7 @@ export class Game {
     setTimeout(() => { if (S.wave !== w || this.defeated) return; const lag = w >= 4 && S.bastionHp < this.st.maxHp * 0.5; if ((w >= 5 && w % 5 === 0) || lag) this.offerGoldenDrop(); }, 2500);
     const pal = BIOMES[biomeIndexForWave(w)];
     this.queue = [];
-    const count = Math.min(9 + Math.floor(w * 0.55), 30);
+    const count = waveCount(w);
     const kinds: MonsterKind[] = ['slime'];
     if (w >= MONSTERS.brute.fromWave) kinds.push('brute');
     if (w >= MONSTERS.flyer.fromWave) kinds.push('flyer');
@@ -611,6 +612,7 @@ export class Game {
     }
     const intro = ({ 3: 'shield', 5: 'berserk', 6: 'matryoshka', 7: 'shaman', 9: 'titan', 8: 'bomber', 10: 'shellshed', 12: 'blinker', 13: 'brood' } as Record<number, MonsterKind>)[w];
     if (intro) { this.queue.splice(1, 0, intro); setTimeout(() => this.hooks?.toast('⚠️ Новый враг: ' + MONSTERS[intro].name), 2200); }
+    if (w === 8 || (w >= 10 && w % 10 === 0)) setTimeout(() => this.hooks?.toast('🛡️ Броня врагов ' + Math.round(resistOf(w) * 100) + '% — гибриды, лёд и яд пробивают её'), 3600);
     if (this.isBossWave(w)) this.queue.splice(Math.min(3, this.queue.length), 0, 'boss');
     this.waveTotal = this.queue.length; this.waveKills = 0;
     this.spawnTimer = 0.6; this.waveDone = false;
@@ -635,7 +637,7 @@ export class Game {
     vis.root.position.set(x, 0, SPAWN_Z - Math.random() * 2);
     vis.root.rotation.y = Math.PI; // мордой к бастиону
     this.world.scene.add(vis.root);
-    const hp = monsterHp(w) * def.hp * (stg ? stg.hp : 1) * this.st.diffHp * hpScale * (opt.hpMul || 1) * (kind === 'boss' ? (1 + bi * 0.2) : rankHpMul(w)) * (elite ? 2.2 : 1);
+    const hp = monsterHp(w) * def.hp * (stg ? stg.hp : 1) * this.st.diffHp * hpScale * (opt.hpMul || 1) * (kind === 'boss' ? (1 + bi * 0.2) : rankHpMul(w)) * (kind === 'boss' ? bossHpMul(w) : 1) * (elite ? 2.2 : 1);
     const shadow = new THREE.Mesh(this.world.blobGeo, this.world.blobMat); crowdShadow(shadow);
     shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 1;
     const sz = (kind === 'boss' ? 3.2 : 1.3) * def.size * 1.8 * (kind === 'boss' ? 1 : rankScale(eRank));
@@ -644,14 +646,14 @@ export class Game {
     const m: Monster = {
       shadow, squash: 0, lastK: 0,
       kind, def, vis, pos: vis.root.position, vel: new THREE.Vector3(), spin: new THREE.Vector3(),
-      hp, maxHp: hp, speed: def.speed * (1 + Math.min(0.6, w * 0.006)) * (0.9 + Math.random() * 0.2), mass: def.mass, air: false,
+      hp, maxHp: hp, speed: def.speed * (1 + Math.min(0.6, w * 0.006)) * enemyPace(w) * (0.9 + Math.random() * 0.2), mass: def.mass, air: false,
       slow: 0, burn: 0, burnDps: 0, dead: false, deathT: 0,
       gold: goldPerKill(w) * def.gold * (stg ? stg.gold : 1) * (opt.goldMul || 1) * (kind === 'boss' ? 1 : rankGoldMul(w)) * (elite ? 2 : 1),
       dmg: def.dmg * Math.pow(1.05, w - 1) * (stg ? Math.max(0.4, stg.scale) : 1), flash: 0, boss: kind === 'boss', wob: Math.random() * 10, gone: false, event,
       name: kind === 'boss' ? BOSS_NAMES[bi] : (elite ? 'Элитный ' : '') + def.name,
       shieldHp: kind === 'shield' ? hp * 0.9 : 0, healT: 2.5, phase: 1, weakT: 4.5, weakOpen: 0, stagger: 0, raid: false, trailT: 0,
       stage, rank: eRank, elite, armor: kind === 'shellshed' ? 0.45 : 0, shedDone: false, shedP: 0, broodT: 2.5 + Math.random() * 1.5, popIn: kind === 'boss' ? 1 : 0, kid: !!opt.kid,
-      dazeT: 0, stunT: 0, stunCd: 0, recoil: 0, landT: 0, blinkT: 2.2 + Math.random() * 2.6, blinks: 0, shimT: 0,
+      resist: resistOf(w, elite) * (kind === 'boss' ? 0.8 : 1), dazeT: 0, stunT: 0, stunCd: 0, recoil: 0, landT: 0, blinkT: 2.2 + Math.random() * 2.6, blinks: 0, shimT: 0,
     };
     this.monsters.push(m);
     if (m.boss) this.boss = m;
@@ -722,6 +724,7 @@ export class Game {
     if (m.slow > 0) dmg *= 1.25; // раскол льда
     if (m.armor > 0) dmg *= 1 - m.armor; // V11: броня панцирника
     if (m.shredT && m.shredT > 0) dmg *= 1 + (m.shred || 0); // разъеденная броня
+    if (m.resist > 0 && !m.raid) { const cu = this.curUnit; dmg *= 1 - m.resist * armorPierce({ hybrid: !!(cu && cu.hybrid), golden: !!(cu && cu.golden), noUnit: !cu, slowed: m.slow > 0, corroded: (m.shredT || 0) > 0 }); } // V14: броня растёт с волной — гибриды, лёд и яд пробивают
     const bo = this.perk('bounty'); if (bo && (m.boss || m.kind === 'golem')) dmg *= 1 + bo;
     if (crit) { const cr = this.perk('critres'); if (cr) for (const k in this.skillCd) this.skillCd[k] = Math.max(0, this.skillCd[k] - 0.4 * cr); }
     if (m.boss) dmg *= 1 + 0.15 * node('slayer');
@@ -938,7 +941,7 @@ export class Game {
     const rf = node('reinf'); if (rf) { const e = this.emptySlots()[0]; if (e !== undefined) setTimeout(() => { if (!this.units[e]) { this.spawnUnit(this.st.spawnTier + rf, e, true); this.hooks.toast('🎖️ Подкрепление: T' + (this.st.spawnTier + rf)); } }, 600); }
     if (S.difficulty === 3) { S.relicShards += 5; this.hooks.toast('🔷 +5 осколков (Бездна)'); }
     const bi = biomeIndexForWave(S.wave);
-    const crystals = Math.round((2 + Math.floor(S.wave / 10) + bi + (S.difficulty * 2)) * this.st.cryMul);
+    const crystals = bossGems(S.wave, bi, S.difficulty, this.st.cryMul);
     const gold = goldPerKill(S.wave) * 40 * this.st.goldMul;
     let relic: RelicId | null = null;
     const chance = (S.bestiary.filter(b => b.startsWith('boss')).length <= 1 && stat('bosses') <= 1) ? 1 : (0.22 + this.st.luck * 0.03 + S.difficulty * 0.12) * (1 + 0.1 * node('fortune'));
@@ -1588,12 +1591,12 @@ export class Game {
     if (m.phase !== 1) return;
     m.phase = 2; m.speed *= 1.25;
     if (m.vis.aura) m.vis.aura.visible = true;
-    m.shieldHp = m.maxHp * 0.12; if (m.raid && this.raid) m.shieldHp = this.raid.thr[0] * 0.12;
+    m.shieldHp = m.maxHp * (S.wave >= 10 ? 0.2 : 0.12); if (m.raid && this.raid) m.shieldHp = this.raid.thr[0] * 0.12;
     if (m.vis.shield) m.vis.shield.visible = true;
     this.fx.shake(0.7); this.juice(0.06, 0.8); sfx.roar();
     this.fx.ring(_v.copy(m.pos).setY(0.2), 0xff4a1a, 9, 0.7);
     this.hooks.banner('😡 ЯРОСТЬ БОССА!', 'Фаза 2 · энергощит и свита', 'boss');
-    const n = 2 + (Math.random() < 0.5 ? 1 : 0);
+    const n = 2 + (Math.random() < 0.5 ? 1 : 0) + (S.wave >= 10 ? 1 : 0);
     const pool: MonsterKind[] = S.wave >= 5 ? ['brute', 'shield', 'berserk'] : ['brute', 'slime'];
     for (let i = 0; i < n; i++) {
       this.spawnMonster(pool[i % pool.length], true, 0.6);
@@ -1830,6 +1833,26 @@ export class Game {
     sfx.coinCascade(6); haptic(10);
     save(); this.hooks.dirty();
     return v;
+  }
+  /** V14: траты кристаллов в забеге */
+  gemSurge(): boolean {
+    if (S.crystals < GEM_SURGE) return false;
+    S.crystals -= GEM_SURGE; this.adrenalineT = Math.max(this.adrenalineT, SURGE_SECONDS); this.refreshStats();
+    addStat('gemBoosts'); this.fx.shake(0.12); sfx.fanfare();
+    this.hooks.banner('⚡ УСИЛЕНИЕ ВОЛНЫ', 'Урон и скорострельность ×' + this.adrMul().toFixed(1) + ' на ' + SURGE_SECONDS + ' с', 'skill');
+    save(); this.hooks.dirty(); return true;
+  }
+  gemCrate(): boolean {
+    if (S.crystals < GEM_CRATE) return false;
+    let idx = this.emptySlots()[0];
+    if (idx === undefined) { let low = 99; for (const i of this.openSlots()) { const u = this.units[i]; if (u && u.tier < low) { low = u.tier; idx = i; } } }
+    if (idx === undefined) return false;
+    S.crystals -= GEM_CRATE; addStat('gemBoosts');
+    const tier = this.st.spawnTier + 2;
+    this.spawnUnit(tier, idx, true, true);
+    this.fx.shake(0.25); this.juice(0.05, 0.8); sfx.coinCascade(6);
+    this.hooks.banner('★ ЗОЛОТОЙ ЯЩИК', unitDef(tier).name + ' (T' + tier + ') · урон ×1.6', 'gold');
+    save(); this.hooks.dirty(); return true;
   }
   awakenUnit(idx: number): boolean {
     const u = this.units[idx]; if (!u || u.golden) return false;
@@ -2273,7 +2296,7 @@ export class Game {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && this.queue.length) {
         this.spawnMonster(this.queue.shift()!);
-        this.spawnTimer = Math.max(0.35, 1.25 - S.wave * 0.012) * (0.7 + Math.random() * 0.6);
+        this.spawnTimer = Math.max(0.3, Math.max(0.35, 1.25 - S.wave * 0.012) * spawnGapMul(S.wave)) * (0.7 + Math.random() * 0.6);
       }
       if (!this.queue.length && !this.monsters.some(m => (!m.event || m.kid) && !m.dead)) this.waveCleared();
     } else {

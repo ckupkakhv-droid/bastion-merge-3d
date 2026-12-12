@@ -6,6 +6,7 @@ import { HYBRIDS, TRIPLES, ARCH, STYLE_LABEL, archOfTier } from './fusions';
 import { MAT_LABEL } from './scene/turretMaterials';
 import { wheelInfo } from './state';
 import { goldPerKill } from './config';
+import { awakenCost, GEM_SURGE, GEM_CRATE, SURGE_SECONDS, goldTrim } from './balance';
 import { S, save, questProgress, achValue, achClaimable, refreshDaily, stat, loginInfo, markLoginClaimed, LOGIN_REWARDS } from './state';
 import { Game, fmt, MILESTONES, ARENA_EVENTS, type GameHooks } from './game';
 import { PERKS, RARITY, perkDef, rollDraft, type PerkId } from './perks';
@@ -186,13 +187,13 @@ export class UI implements GameHooks {
   wheelRot = 0; wheelSpinning = false; wheelLast: { idx: number; label: string } | null = null;
   static WHEEL = [
     { ic: 'coin', label: '🪙 ×8 Золота', short: '×8', w: 18, col: '#ffcf3a', col2: '#ffa21a' },
-    { ic: 'crystal', label: '💎 25 Кристаллов', short: '25', w: 17, col: '#4ac8ff', col2: '#1a88e8' },
+    { ic: 'crystal', label: '💎 15 Кристаллов', short: '15', w: 17, col: '#4ac8ff', col2: '#1a88e8' },
     { ic: 'shard', label: '💠 15 Осколков', short: '15', w: 16, col: '#8a7aff', col2: '#5a3ae8' },
     { ic: 'gift', label: '🎁 Мега-ящик', short: 'МЕГА', w: 12, col: '#ff7aa8', col2: '#e83a7a' },
     { ic: 'bolt', label: '⚡ Турбо ×3 (60с)', short: '60с', w: 14, col: '#4affd0', col2: '#10b890' },
-    { ic: 'crystal', label: '💎 50 Кристаллов', short: '50', w: 10, col: '#3a8aff', col2: '#1a4ad8' },
+    { ic: 'crystal', label: '💎 30 Кристаллов', short: '30', w: 10, col: '#3a8aff', col2: '#1a4ad8' },
     { ic: 'shard', label: '💠 30 Осколков', short: '30', w: 9, col: '#c06aff', col2: '#8a2ae0' },
-    { ic: 'crown', label: '👑 ДЖЕКПОТ 150 💎!', short: '150', w: 4, col: '#ffb02a', col2: '#ff5a10' },
+    { ic: 'crown', label: '👑 ДЖЕКПОТ 100 💎!', short: '100', w: 4, col: '#ffb02a', col2: '#ff5a10' },
   ];
   wheelBanner(): string {
     const wi = wheelInfo();
@@ -213,7 +214,7 @@ export class UI implements GameHooks {
     el.innerHTML = '<div class="wh-box"><div class="wh-t">🎡 КОЛЕСО УДАЧИ</div><div class="wh-sub" id="whSub"></div>' +
       '<div class="wh-wrap"><div class="wh-glow"></div><div class="wh-wheel" id="whWheel" style="background:' + grad + ';transform:rotate(' + this.wheelRot + 'deg)">' +
       '<div class="wh-lines"></div>' + secs + '<div class="wh-pegs">' + pegs + '</div></div><div class="wh-ptr"></div><button class="wh-cap" id="whCap">SPIN</button></div>' +
-      '<div class="wh-res" id="whRes">8 секторов · джекпот 150 💎</div>' +
+      '<div class="wh-res" id="whRes">8 секторов · джекпот 100 💎</div>' +
       '<div class="wh-btns"><button class="wh-go" id="whFree"></button><button class="wh-ad" id="whAd"></button></div><button class="wh-x" id="whClose">Закрыть</button></div>';
     document.body.appendChild(el);
     requestAnimationFrame(() => el.classList.add('on'));
@@ -254,13 +255,13 @@ export class UI implements GameHooks {
     let txt = s.label;
     switch (idx) {
       case 0: { const gold = Math.round(goldPerKill(Math.max(1, S.wave)) * 8 * 12 * g.st.goldMul); S.gold += gold; txt = '🪙 +' + fmt(gold) + ' золота'; this.pulse('gold'); break; }
-      case 1: S.crystals += 25; this.pulse('cry'); break;
+      case 1: S.crystals += 15; this.pulse('cry'); break;
       case 2: S.relicShards += 15; break;
       case 3: S.megaTokens += 1; setTimeout(() => { if (S.megaTokens > 0) { S.megaTokens--; g.adMegaBox(true); } }, 900); break;
       case 4: g.turboT = Math.max(g.turboT, 0) + 60; g.refreshStats(); break;
-      case 5: S.crystals += 50; this.pulse('cry'); break;
+      case 5: S.crystals += 30; this.pulse('cry'); break;
       case 6: S.relicShards += 30; break;
-      case 7: S.crystals += 150; this.pulse('cry'); break;
+      case 7: S.crystals += 100; this.pulse('cry'); break;
     }
     S.stats.wheelSpins = (S.stats.wheelSpins || 0) + 1;
     this.wheelLast = { idx, label: s.label };
@@ -325,7 +326,7 @@ export class UI implements GameHooks {
       unlockAudio(); const a = b.dataset.a, g = this.g, i = this.inspIdx; if (i < 0) return;
       if (a === 'x') { sfx.click(); g.select(-1); this.closeInspect(); }
       else if (a === 'sell') { if (g.sellUnit(i)) { this.pulse('gold'); this.closeInspect(); } }
-      else if (a === 'gem') { if (S.crystals < 25) { sfx.error(); this.toast('Нужно 25 💎 — или смотри рекламу'); return; } S.crystals -= 25; g.awakenUnit(i); this.pulse('cry'); this.renderInspect(true); }
+      else if (a === 'gem') { const uu = g.units[i]; const ac = awakenCost(uu ? uu.tier : 1); if (S.crystals < ac) { sfx.error(); this.toast('Нужно ' + ac + ' 💎 — или смотри рекламу'); return; } S.crystals -= ac; g.awakenUnit(i); this.pulse('cry'); this.renderInspect(true); }
       else if (a === 'ad') {
         if (Date.now() < g.awakenAdAt) { this.toast('★ Пробуждение за рекламу перезаряжается'); return; }
         g.watchAd('turret_awaken').then(ok => { const u = g.units[i]; if (ok && u && !u.golden) { g.awakenAdAt = Date.now() + 5 * 60 * 1000; g.awakenUnit(i); } if (this.inspIdx === i) this.renderInspect(true); });
@@ -352,7 +353,7 @@ export class UI implements GameHooks {
         '<div class="in-head"><div class="in-ic">' + icon + '</div><div class="in-nm"><b>' + name + '<span class="in-tier' + (u.golden ? ' g' : '') + '">' + (u.golden ? '★ ' : '') + 'T' + u.tier + '</span></b><span class="in-sub">' + kind + '</span></div></div>' +
         '<div class="in-pills"><span class="in-pill rec">' + recipe + '</span><span class="in-pill mat">💠 ' + (u.golden ? '★ Позолота · ' : '') + MAT_LABEL[matK] + '</span></div>' +
         '<div class="in-stats"><div><span>DPS</span><b class="in-dps">' + fmt(g.unitDps(u)) + '</b></div><div><span>Урон в бою</span><b class="in-dmg">' + fmt(u.damageDealt) + '</b></div></div>' +
-        '<div class="in-btns">' + (u.golden ? '<div class="in-gold">★ Пробуждена · урон ×1.6</div>' : '<button class="in-aw" data-a="gem">★ Пробудить <b>25 💎</b></button><button class="in-ad" data-a="ad"' + (adCd ? ' disabled' : '') + '>▶ AD ★</button>') +
+        '<div class="in-btns">' + (u.golden ? '<div class="in-gold">★ Пробуждена · урон ×1.6</div>' : '<button class="in-aw" data-a="gem">★ Пробудить <b>' + awakenCost(u.tier) + ' 💎</b></button><button class="in-ad" data-a="ad"' + (adCd ? ' disabled' : '') + '>▶ AD ★</button>') +
         '<button class="in-sell" data-a="sell">Продать <b class="in-sv">+' + fmt(sell) + ' 🪙</b></button></div>';
       // позиция: прямо над сеткой турелей, стрелка — на выбранную турель
       const cam = g.world.camera, W = window.innerWidth, H = window.innerHeight;
@@ -451,6 +452,8 @@ export class UI implements GameHooks {
         if (g.bastionStage() > prevStage) this.banner('🏰 БАСТИОН УЛУЧШЕН', ['Частокол', 'Каменная крепость', 'Кристальная цитадель', 'Орбитальный бастион'][g.bastionStage()], 'biome');
         sfx.fanfare(); break;
       }
+      case 'gemSurge': { if (!g.gemSurge()) return fail(); this.pulse('cry'); break; }
+      case 'gemCrate': { if (!g.gemCrate()) return fail(); this.pulse('cry'); break; }
       case 'tech': {
         const tid = id as TechId; const d = TECHS.find(x => x.id === tid)!;
         const cost = g.techCost(tid);
@@ -607,12 +610,12 @@ export class UI implements GameHooks {
     const g = this.g;
     switch (d) {
       case 1: S.gold += 500 * k; this.pulse('gold'); break;
-      case 2: S.crystals += 15 * k; this.pulse('cry'); break;
+      case 2: S.crystals += 10 * k; this.pulse('cry'); break;
       case 3: S.relicShards += 10 * k; break;
-      case 4: S.crystals += 30 * k; this.pulse('cry'); break;
+      case 4: S.crystals += 20 * k; this.pulse('cry'); break;
       case 5: S.megaTokens += k; break;
-      case 6: S.relicShards += 25 * k; S.crystals += 50 * k; this.pulse('cry'); break;
-      default: S.crystals += 100 * k; this.pulse('cry'); for (let i = 0; i < k; i++) if (!g.spawnUnit(5, -1, true, true)) S.crystals += 50; break;
+      case 6: S.relicShards += 25 * k; S.crystals += 35 * k; this.pulse('cry'); break;
+      default: S.crystals += 75 * k; this.pulse('cry'); for (let i = 0; i < k; i++) if (!g.spawnUnit(5, -1, true, true)) S.crystals += 35; break;
     }
     markLoginClaimed(d);
     this.toast('📅 День ' + d + ': ' + LOGIN_REWARDS[d - 1].text + (k > 1 ? ' ×2' : ''));
@@ -658,6 +661,11 @@ export class UI implements GameHooks {
         }
         const can = S.gold >= cost;
         h += this.card(d.icon, d.name, max ? 'МАКС' : 'ур. ' + lv, desc, max ? this.btn('up', d.id, 'МАКС', 'max') : this.btn('up', d.id, '🪙 ' + fmt(cost), can ? '' : 'off'), '', can && !max ? 'hl' : '');
+      }
+      if (S.maxWave >= 3) {
+        h += '<div class="sec">💎 Усиления за кристаллы</div>';
+        h += this.card('⚡', 'Усиление волны', '', 'Урон и скорострельность ×' + g.adrMul().toFixed(1) + ' на ' + SURGE_SECONDS + ' с', this.btn('gemSurge', '', '💎 ' + GEM_SURGE, S.crystals >= GEM_SURGE ? '' : 'off'), '', S.crystals >= GEM_SURGE ? 'hl' : '');
+        h += this.card('🎁', 'Золотой ящик', '', 'Золотая турель на +2 ур. выше призыва (T' + (st.spawnTier + 2) + ', урон ×1.6)', this.btn('gemCrate', '', '💎 ' + GEM_CRATE, S.crystals >= GEM_CRATE ? '' : 'off'), '', S.crystals >= GEM_CRATE ? 'hl' : '');
       }
       h += '<div class="sec">Синергии соседей</div>';
       for (const s of SYNERGIES) {
@@ -1004,7 +1012,7 @@ export class UI implements GameHooks {
   /** V12: «С возвращением, Командир!» — оффлайн-доход (до 8 ч), ×2 за рекламу. */
   offlineModal(awaySec: number, force = false): boolean {
     const g = this.g;
-    const gps = (2 * Math.pow(1.14, S.maxWaveRun - 1)) * g.st.goldMul * 0.55;
+    const gps = (2 * Math.pow(1.14, S.maxWaveRun - 1)) * g.st.goldMul * 0.55 * goldTrim(S.maxWaveRun);
     const secs = Math.min(awaySec, 8 * 3600);
     const gold = Math.max(gps * secs * 0.5, force ? 100 : 0);
     if (gold <= 1) return false;

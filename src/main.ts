@@ -11,6 +11,8 @@ import { AdSDK } from './systems/ads';
 import { initDebug } from './debug';
 import * as meta from './meta';
 import { installIcons } from './ui/icons';
+import * as BAL from './balance';
+import { monsterHp, goldPerKill, UPGRADES } from './config';
 import { initCrowd, crowdSync, crowdStats, setStunStars } from './scene/crowdEnemies';
 import { UNIT_TIME } from './scene/models';
 
@@ -86,7 +88,7 @@ async function boot() {
     game, world, fx, ui, meta, ads: AdSDK, get state() { return S; },
     reset() { localStorage.removeItem(SAVE_KEY); setState(freshState()); location.reload(); },
     info: () => ({ calls: world.renderer.info.render.calls, tris: world.renderer.info.render.triangles }),
-    hybrids: HYBRIDS, triples: TRIPLES, crowd: crowdStats,
+    hybrids: HYBRIDS, triples: TRIPLES, crowd: crowdStats, bal: { ...BAL, monsterHp, goldPerKill, UPGRADES },
   };
 }
 
