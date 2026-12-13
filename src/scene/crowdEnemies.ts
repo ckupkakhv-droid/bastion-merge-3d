@@ -43,6 +43,8 @@ class GB {
     g.applyMatrix4(new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1, 1, 1)));
     this.add(g, col, { ...o, p: undefined, s: undefined, r: undefined }); return this;
   }
+  /** V19: скруглённая деталь вместо бруска — капсула вдоль самой длинной оси. */
+  rb(col: number, o: PartOpt = {}) { const [x, y, z] = (o.s || [1, 1, 1]).map(Math.abs); return this.add(PILL[x >= y && x >= z ? 'x' : z >= y ? 'z' : 'y'], col, o); }
   build(): THREE.BufferGeometry {
     const out = new THREE.BufferGeometry(); let n = 0; for (const g of this.parts) n += g.attributes.position.count;
     for (const [name, size] of [['position', 3], ['color', 3], ['aLimb', 4], ['aGlow', 1], ['aEye', 1]] as const) {
@@ -53,7 +55,14 @@ class GB {
     out.computeVertexNormals(); out.computeBoundingSphere(); return out;
   }
 }
-const SPH = new THREE.IcosahedronGeometry(1, 1), SPH2 = new THREE.IcosahedronGeometry(1, 2), BOX = new THREE.BoxGeometry(1, 1, 1);
+const SPH = new THREE.IcosahedronGeometry(1, 1), SPH2 = new THREE.IcosahedronGeometry(1, 2);
+// V19: никаких кубов — скруглённые капсулы по длинной оси (габарит 1×1×1) и точёные торсы
+function pill(axis: 'x' | 'y' | 'z'): THREE.BufferGeometry { const g = new THREE.CapsuleGeometry(0.5, 0.5, 2, 8); g.scale(1, 1 / 1.5, 1); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2); return g; }
+const PILL = { x: pill('x'), y: pill('y'), z: pill('z') };
+const lathe = (pts: [number, number][], seg = 10) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+const BARREL = lathe([[0, -0.5], [0.36, -0.48], [0.5, -0.22], [0.5, 0.14], [0.42, 0.4], [0.22, 0.5], [0, 0.5]]);
+const TORSO = lathe([[0, -0.5], [0.3, -0.48], [0.34, -0.22], [0.47, 0.14], [0.5, 0.34], [0.36, 0.48], [0, 0.5]]);
+const CYL12 = new THREE.CylinderGeometry(1, 1, 1, 12);
 const CONE = new THREE.ConeGeometry(1, 1, 6), CONE4 = new THREE.ConeGeometry(1, 1, 4), OCT = new THREE.OctahedronGeometry(1, 0), DOD = new THREE.DodecahedronGeometry(1, 0);
 const CYL6 = new THREE.CylinderGeometry(1, 1, 1, 6);
 
@@ -90,8 +99,8 @@ function beast(): THREE.BufferGeometry { // Рогатый хищный звер
   const b = new GB(); const fur = 0xe0d8d0, dark = 0x3a2a20, horn = 0xf4ead2;
   b.add(SPH2, fur, { p: [0, 1.0, 0.1], s: [0.55, 0.5, 0.8], mask: 1 });
   b.add(SPH, fur, { p: [0, 1.15, -0.45], s: [0.5, 0.52, 0.45], mask: 1 });
-  b.add(BOX, fur, { p: [0, 1.25, -0.9], s: [0.42, 0.4, 0.42], mask: 1 });
-  b.add(BOX, dark, { p: [0, 1.12, -1.15], s: [0.3, 0.22, 0.25] });
+  b.add(SPH2, fur, { p: [0, 1.25, -0.9], s: [0.24, 0.22, 0.25], mask: 1 });
+  b.rb(dark, { p: [0, 1.12, -1.15], s: [0.3, 0.22, 0.25] });
   for (const sx of [-1, 1]) {
     b.add(CONE, horn, { p: [sx * 0.24, 1.6, -0.82], s: [0.08, 0.45, 0.08], r: [-0.4, 0, -sx * 0.55] });
     b.add(CONE, horn, { p: [sx * 0.38, 1.85, -0.72], s: [0.05, 0.22, 0.05], r: [-0.9, 0, -sx * 1.0] });
@@ -103,7 +112,7 @@ function beast(): THREE.BufferGeometry { // Рогатый хищный звер
   for (const [sx, sz, ph] of [[-1, -0.45, 0], [1, -0.45, Math.PI], [-1, 0.55, Math.PI], [1, 0.55, 0]] as const) {
     b.seg([sx * 0.32, 0.95, sz], [sx * 0.36, 0.45, sz + 0.08], 0.15, fur, { limb: L_LEG, ph, hip: 1.0, mask: 1 });
     b.seg([sx * 0.36, 0.45, sz + 0.08], [sx * 0.36, 0.08, sz - 0.04], 0.1, dark, { limb: L_LEG, ph, hip: 1.0 });
-    b.add(BOX, dark, { p: [sx * 0.36, 0.05, sz - 0.1], s: [0.18, 0.1, 0.24], limb: L_LEG, ph, hip: 1.0 });
+    b.rb(dark, { p: [sx * 0.36, 0.05, sz - 0.1], s: [0.18, 0.1, 0.24], limb: L_LEG, ph, hip: 1.0 });
   }
   b.seg([0, 1.05, 0.85], [0, 1.4, 1.35], 0.07, fur, { limb: L_ROBE, hip: 1.6, mask: 1 });
   for (const sx of [-1, 1]) {
@@ -111,37 +120,37 @@ function beast(): THREE.BufferGeometry { // Рогатый хищный звер
     for (let i = 0; i < 3; i++) b.add(SPH, 0xe8e0c8, { p: [sx * (0.5 + i * 0.05), 1.34 + i * 0.03, -0.5 + i * 0.1], s: [0.035, 0.035, 0.035] });
   }
   b.add(SPH, 0x5a606c, { p: [0, 1.46, -0.92], s: [0.26, 0.15, 0.26] });
-  b.add(BOX, 0xc83a2a, { p: [0, 1.58, -0.9], s: [0.05, 0.14, 0.32] });
+  b.rb(0xc83a2a, { p: [0, 1.58, -0.9], s: [0.05, 0.14, 0.32] });
   b.add(CYL6, 0x4a2a18, { p: [0, 0.98, 0.1], s: [0.5, 0.06, 0.62] });
-  b.add(BOX, 0xffd34a, { p: [0, 0.98, -0.5], s: [0.1, 0.09, 0.03] });
+  b.rb(0xffd34a, { p: [0, 0.98, -0.5], s: [0.1, 0.09, 0.03] });
   return b.build();
 }
 function guard(shield: boolean): THREE.BufferGeometry { // Панцирный голем-щитоносец / каменный голем
   const b = new GB(); const stone = shield ? 0xd0d4dc : 0x9a9fa8, armor = 0x6a7480, glowC = shield ? 0x5ae0ff : 0x5affff;
-  b.add(BOX, stone, { p: [0, 1.0, 0], s: [1.0, 0.9, 0.7], mask: 1 });
+  b.add(BARREL, stone, { p: [0, 1.0, 0], s: [1.0, 0.9, 0.7], mask: 1 });
   b.add(DOD, stone, { p: [0, 1.0, 0.05], s: [0.62, 0.55, 0.45], mask: 1 });
-  b.add(BOX, armor, { p: [0, 1.62, -0.02], s: [0.48, 0.4, 0.46] });
-  b.add(BOX, glowC, { p: [0, 1.64, -0.26], s: [0.32, 0.07, 0.02], glow: 1.5, eye: 1 });
+  b.add(SPH2, armor, { p: [0, 1.62, -0.02], s: [0.27, 0.23, 0.26] });
+  b.rb(glowC, { p: [0, 1.64, -0.26], s: [0.32, 0.07, 0.02], glow: 1.5, eye: 1 });
   for (const sx of [-1, 1]) {
     b.add(DOD, armor, { p: [sx * 0.68, 1.42, 0], s: [0.42, 0.34, 0.42], limb: L_PULSE, hip: 1.2, ph: sx });
     b.add(CONE4, 0xd0d4dc, { p: [sx * 0.78, 1.78, 0], s: [0.08, 0.26, 0.08], limb: L_PULSE, hip: 1.2 });
-    b.add(BOX, stone, { p: [sx * 0.68, 0.95, -0.1], s: [0.3, 0.75, 0.32], mask: 1 });
-    b.add(BOX, armor, { p: [sx * 0.68, 0.52, -0.16], s: [0.36, 0.26, 0.38] });
+    b.rb(stone, { p: [sx * 0.68, 0.95, -0.1], s: [0.3, 0.75, 0.32], mask: 1 });
+    b.rb(armor, { p: [sx * 0.68, 0.52, -0.16], s: [0.36, 0.26, 0.38] });
     const ph = sx > 0 ? 0 : Math.PI;
-    b.add(BOX, stone, { p: [sx * 0.28, 0.32, 0], s: [0.34, 0.58, 0.4], limb: L_LEG, ph, hip: 0.7, mask: 1 });
-    b.add(BOX, armor, { p: [sx * 0.28, 0.06, -0.06], s: [0.4, 0.14, 0.5], limb: L_LEG, ph, hip: 0.7 });
+    b.rb(stone, { p: [sx * 0.28, 0.32, 0], s: [0.34, 0.58, 0.4], limb: L_LEG, ph, hip: 0.7, mask: 1 });
+    b.rb(armor, { p: [sx * 0.28, 0.06, -0.06], s: [0.4, 0.14, 0.5], limb: L_LEG, ph, hip: 0.7 });
   }
   if (shield) {
     b.add(CYL6, 0x3a4a6a, { p: [0, 0.95, -0.62], s: [0.62, 0.08, 0.7], r: [Math.PI / 2, 0, Math.PI / 6], limb: L_SHIELD });
     b.add(CYL6, 0x2a8aff, { p: [0, 0.95, -0.67], s: [0.52, 0.04, 0.6], r: [Math.PI / 2, 0, Math.PI / 6], glow: 0.9, limb: L_SHIELD });
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; b.add(CYL6, 0x9ff0ff, { p: [Math.cos(a) * 0.27, 0.95 + Math.sin(a) * 0.27, -0.7], s: [0.12, 0.02, 0.12], r: [Math.PI / 2, 0, Math.PI / 6], glow: 1.4, limb: L_SHIELD }); }
     b.add(OCT, 0xffffff, { p: [0, 0.95, -0.72], s: [0.12, 0.16, 0.05], glow: 1.8, limb: L_SHIELD });
-    b.add(BOX, 0x3a4a6a, { p: [0, 0.42, -0.64], s: [0.36, 0.36, 0.08], r: [0, 0, Math.PI / 4], limb: L_SHIELD });
-    b.add(BOX, 0x2a8aff, { p: [0, 0.42, -0.69], s: [0.28, 0.28, 0.04], r: [0, 0, Math.PI / 4], glow: 0.8, limb: L_SHIELD });
+    b.add(CYL12, 0x3a4a6a, { p: [0, 0.42, -0.64], s: [0.2, 0.08, 0.2], r: [Math.PI / 2, 0, 0], limb: L_SHIELD });
+    b.add(CYL12, 0x2a8aff, { p: [0, 0.42, -0.69], s: [0.15, 0.04, 0.15], r: [Math.PI / 2, 0, 0], glow: 0.8, limb: L_SHIELD });
     b.add(SPH, 0xffd34a, { p: [0, 0.95, -0.76], s: [0.1, 0.1, 0.05], glow: 0.5, limb: L_SHIELD });
   } else {
     for (let i = 0; i < 3; i++) b.add(OCT, 0x5affff, { p: [(i - 1) * 0.3, 1.6 + (i % 2) * 0.18, 0.38], s: [0.11, 0.32, 0.11], r: [-0.4, 0, (i - 1) * 0.3], glow: 1.2, limb: L_PULSE, hip: 1.5 });
-    b.add(BOX, 0x5affff, { p: [0, 1.05, -0.36], s: [0.2, 0.2, 0.04], glow: 1.5 });
+    b.add(SPH, 0x5affff, { p: [0, 1.05, -0.36], s: [0.11, 0.11, 0.04], glow: 1.5 });
   }
   b.add(CONE4, 0xd02a2a, { p: [0, 2.0, -0.02], s: [0.07, 0.3, 0.26] });
   for (const sx of [-1, 1]) {
@@ -153,10 +162,10 @@ function guard(shield: boolean): THREE.BufferGeometry { // Панцирный г
 function berserk(): THREE.BufferGeometry { // Огненный рогатый берсерк
   const b = new GB(); const skin = 0xc83a2a, dark = 0x2a1a14, horn = 0x3a2a24;
   const lean: [number, number, number] = [0.32, 0, 0];
-  b.add(BOX, skin, { p: [0, 0.85, 0.02], s: [0.5, 0.55, 0.38], r: lean });
-  b.add(BOX, skin, { p: [0, 1.2, -0.12], s: [0.62, 0.3, 0.4], r: lean });
+  b.add(TORSO, skin, { p: [0, 0.85, 0.02], s: [0.5, 0.55, 0.38], r: lean });
+  b.add(SPH2, skin, { p: [0, 1.2, -0.12], s: [0.33, 0.17, 0.22], r: lean });
   b.add(DOD, skin, { p: [0, 1.42, -0.32], s: [0.22, 0.22, 0.22] });
-  b.add(BOX, dark, { p: [0, 1.33, -0.5], s: [0.2, 0.06, 0.06] });
+  b.rb(dark, { p: [0, 1.33, -0.5], s: [0.2, 0.06, 0.06] });
   for (const sx of [-1, 1]) {
     b.add(SPH, 0xffa020, { p: [sx * 0.09, 1.46, -0.5], s: [0.05, 0.035, 0.03], glow: 2, eye: 1 });
     b.add(CONE, horn, { p: [sx * 0.22, 1.62, -0.3], s: [0.07, 0.36, 0.07], r: [-0.5, 0, -sx * 0.7] });
@@ -170,8 +179,8 @@ function berserk(): THREE.BufferGeometry { // Огненный рогатый б
   for (const sx of [-1, 1]) {
     const ph = sx > 0 ? Math.PI : 0;
     b.seg([sx * 0.42, 0.72, -0.5], [sx * 0.5, 1.45, -0.78], 0.035, 0x5a3a20, { limb: L_LEG, ph, hip: 1.6 });
-    b.add(BOX, 0xc8ccd6, { p: [sx * 0.5, 1.45, -0.9], s: [0.07, 0.3, 0.3], limb: L_LEG, ph, hip: 1.6 });
-    b.add(BOX, 0xeef2fa, { p: [sx * 0.5, 1.45, -1.06], s: [0.03, 0.34, 0.06], glow: 0.35, limb: L_LEG, ph, hip: 1.6 });
+    b.add(CYL12, 0xc8ccd6, { p: [sx * 0.5, 1.45, -0.9], s: [0.16, 0.07, 0.16], r: [0, 0, Math.PI / 2], limb: L_LEG, ph, hip: 1.6 });
+    b.add(CYL12, 0xeef2fa, { p: [sx * 0.5, 1.45, -0.97], s: [0.15, 0.035, 0.15], r: [0, 0, Math.PI / 2], glow: 0.35, limb: L_LEG, ph, hip: 1.6 });
     b.add(CONE4, 0x8a909c, { p: [sx * 0.5, 1.7, -0.8], s: [0.04, 0.16, 0.04], limb: L_LEG, ph, hip: 1.6 });
   }
   b.add(CYL6, 0x5a606e, { p: [0, 1.46, -0.3], s: [0.25, 0.05, 0.25] });
@@ -201,17 +210,17 @@ function shaman(): THREE.BufferGeometry { // Рунный шаман
 function titan(): THREE.BufferGeometry { // Кристаллический титан
   const b = new GB(); const rock = 0xc8ccd6, metal = 0x5a606e;
   b.add(DOD, rock, { p: [0, 1.3, 0], s: [0.85, 0.75, 0.62], mask: 1 });
-  b.add(BOX, metal, { p: [0, 1.25, -0.5], s: [1.2, 0.95, 0.14] });
-  b.add(BOX, metal, { p: [0, 2.05, -0.05], s: [0.62, 0.45, 0.58] });
-  b.add(BOX, 0xff4a2a, { p: [0, 2.07, -0.35], s: [0.42, 0.08, 0.03], glow: 1.8, eye: 1 });
+  b.add(SPH2, metal, { p: [0, 1.25, -0.46], s: [0.62, 0.5, 0.14] });
+  b.add(SPH2, metal, { p: [0, 2.05, -0.05], s: [0.34, 0.26, 0.32] });
+  b.rb(0xff4a2a, { p: [0, 2.07, -0.35], s: [0.42, 0.08, 0.03], glow: 1.8, eye: 1 });
   for (const sx of [-1, 1]) {
     b.add(DOD, metal, { p: [sx * 1.0, 1.75, 0], s: [0.5, 0.42, 0.55], limb: L_PULSE, hip: 1.6, ph: sx });
     for (let i = 0; i < 3; i++) b.add(OCT, sx > 0 ? 0x7ae8ff : 0xd07aff, { p: [sx * (0.85 + i * 0.16), 2.15 + i * 0.08, 0.05], s: [0.08, 0.32 - i * 0.05, 0.08], r: [0, 0, -sx * 0.4], glow: 1.3, limb: L_PULSE, hip: 1.6 });
-    b.add(BOX, rock, { p: [sx * 1.05, 1.05, -0.05], s: [0.4, 0.85, 0.46], mask: 1, limb: L_ROBE, hip: 1.6, ph: sx });
+    b.rb(rock, { p: [sx * 1.05, 1.05, -0.05], s: [0.4, 0.85, 0.46], mask: 1, limb: L_ROBE, hip: 1.6, ph: sx });
     b.add(DOD, metal, { p: [sx * 1.08, 0.5, -0.12], s: [0.36, 0.3, 0.36], limb: L_ROBE, hip: 1.6, ph: sx });
     const ph = sx > 0 ? 0 : Math.PI;
-    b.add(BOX, rock, { p: [sx * 0.42, 0.38, 0], s: [0.46, 0.7, 0.54], mask: 1, limb: L_LEG, ph, hip: 0.8 });
-    b.add(BOX, metal, { p: [sx * 0.42, 0.07, -0.06], s: [0.52, 0.14, 0.66], limb: L_LEG, ph, hip: 0.8 });
+    b.rb(rock, { p: [sx * 0.42, 0.38, 0], s: [0.46, 0.7, 0.54], mask: 1, limb: L_LEG, ph, hip: 0.8 });
+    b.rb(metal, { p: [sx * 0.42, 0.07, -0.06], s: [0.52, 0.14, 0.66], limb: L_LEG, ph, hip: 0.8 });
   }
   for (let i = 0; i < 5; i++) b.add(OCT, i % 2 ? 0xd07aff : 0x7ae8ff, { p: [(i - 2) * 0.22, 1.85 + Math.abs(i - 2) * -0.1, 0.45], s: [0.12, 0.5 - Math.abs(i - 2) * 0.1, 0.12], r: [-0.5, 0, (i - 2) * 0.25], glow: 1.2, limb: L_PULSE, hip: 1.6 });
   return b.build();
@@ -220,8 +229,8 @@ function bat(): THREE.BufferGeometry { // Летун
   const b = new GB(); const body = 0xd8d0e0, wing = 0xc8b8d8;
   b.add(SPH2, body, { s: [0.42, 0.38, 0.45], mask: 1 });
   for (const sx of [-1, 1]) {
-    b.add(BOX, wing, { p: [sx * 0.75, 0.05, 0.05], s: [0.9, 0.04, 0.5], r: [0, 0, sx * 0.12], mask: 0.9, limb: L_WING, ph: sx > 0 ? 0 : Math.PI * 0 });
-    b.add(BOX, wing, { p: [sx * 1.25, 0.12, 0.2], s: [0.4, 0.03, 0.3], r: [0, sx * 0.4, 0], mask: 0.9, limb: L_WING });
+    b.rb(wing, { p: [sx * 0.75, 0.05, 0.05], s: [0.9, 0.04, 0.5], r: [0, 0, sx * 0.12], mask: 0.9, limb: L_WING, ph: sx > 0 ? 0 : Math.PI * 0 });
+    b.rb(wing, { p: [sx * 1.25, 0.12, 0.2], s: [0.4, 0.03, 0.3], r: [0, sx * 0.4, 0], mask: 0.9, limb: L_WING });
     b.add(CONE4, 0x2a1a2a, { p: [sx * 0.18, 0.42, 0], s: [0.07, 0.3, 0.07], r: [0, 0, -sx * 0.3] });
     b.add(SPH, 0xfff07a, { p: [sx * 0.14, 0.08, -0.36], s: [0.08, 0.08, 0.05], glow: 1.8, eye: 1 });
   }
@@ -242,11 +251,11 @@ function goblin(): THREE.BufferGeometry { // Золотой гоблин
     b.add(CONE4, g, { p: [sx * 0.42, 1.2, 0], s: [0.05, 0.28, 0.05], r: [0, 0, -sx * 1.45], glow: 0.25 });
   }
   b.add(CYL6, 0x5a3418, { p: [0, 0.47, 0], s: [0.36, 0.06, 0.34] });
-  b.add(BOX, 0xfff0a0, { p: [0, 0.47, -0.33], s: [0.1, 0.08, 0.03], glow: 0.7 });
+  b.rb(0xfff0a0, { p: [0, 0.47, -0.33], s: [0.1, 0.08, 0.03], glow: 0.7 });
   b.seg([0.36, 0.5, -0.12], [0.62, 1.12, -0.34], 0.055, 0x6a4a2a, { limb: L_LEG, ph: Math.PI, hip: 0.8 });
   b.add(SPH, 0x5a3a20, { p: [0.64, 1.18, -0.36], s: [0.14, 0.14, 0.14], limb: L_LEG, ph: Math.PI, hip: 0.8 });
   for (let i = 0; i < 4; i++) { const a = i * 1.57; b.add(CONE4, 0xc8c8cc, { p: [0.64 + Math.cos(a) * 0.13, 1.18 + Math.sin(a) * 0.12, -0.36], s: [0.03, 0.1, 0.03], r: [0, 0, Math.atan2(-Math.cos(a), Math.sin(a))], limb: L_LEG, ph: Math.PI, hip: 0.8 }); }
-  b.add(BOX, 0x8a5a2a, { p: [0, 0.34, -0.3], s: [0.22, 0.26, 0.04], limb: L_ROBE, hip: 0.6 });
+  b.rb(0x8a5a2a, { p: [0, 0.34, -0.3], s: [0.22, 0.26, 0.04], limb: L_ROBE, hip: 0.6 });
   return b.build();
 }
 function matryoshka(): THREE.BufferGeometry { // Матрёшка: расписная деревянная кукла-голем
@@ -284,7 +293,7 @@ function beetle(): THREE.BufferGeometry { // Панцирник: брониро�
     b.add(CONE, bone, { p: [sx * 0.2, 0.9, -0.82], s: [0.04, 0.22, 0.04], r: [-0.5, 0, -sx * 0.5] });
   }
   b.add(SPH2, shell, { p: [0, 0.8, 0.1], s: [0.74, 0.54, 1.0], mask: 1, limb: L_SHELL });
-  b.add(BOX, dark, { p: [0, 1.31, 0.1], s: [0.07, 0.05, 1.5], limb: L_SHELL });
+  b.rb(dark, { p: [0, 1.31, 0.1], s: [0.07, 0.05, 1.5], limb: L_SHELL });
   for (let i = 0; i < 5; i++) b.add(CONE4, bone, { p: [0, 1.27 - Math.abs(i - 2) * 0.05, -0.5 + i * 0.28], s: [0.09, 0.26, 0.09], limb: L_SHELL });
   for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) b.add(CONE4, bone, { p: [sx * (0.62 - i * 0.03), 0.95, -0.35 + i * 0.4], s: [0.07, 0.24, 0.07], r: [0, 0, -sx * 1.1], limb: L_SHELL });
   for (const sx of [-1, 1]) for (let j = 0; j < 3; j++) {
@@ -292,9 +301,9 @@ function beetle(): THREE.BufferGeometry { // Панцирник: брониро�
     b.seg([sx * 0.36, 0.5, z], [sx * 0.8, 0.45, z + 0.04], 0.07, dark, { limb: L_LEG, ph, hip: 0.9 }); b.seg([sx * 0.8, 0.45, z + 0.04], [sx * 0.98, 0.0, z + 0.1], 0.06, dark, { limb: L_LEG, ph, hip: 0.9 });
   }
   for (let i = 0; i < 4; i++) b.add(SPH2, i % 2 ? 0xe2e6ee : 0xaeb4c2, { p: [0, 0.88 + (i % 2) * 0.03, -0.45 + i * 0.4], s: [0.72 - i * 0.02, 0.5, 0.26], limb: L_SHELL });
-  for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) b.add(BOX, 0x2a2a34, { p: [sx * 0.2, 1.3 - i * 0.02, -0.15 + i * 0.35], s: [0.03, 0.04, 0.3], r: [0, sx * (0.5 - i * 0.3), 0], eye: 2, limb: L_SHELL });
-  b.add(BOX, 0x2a2a34, { p: [0, 1.32, -0.5], s: [0.5, 0.03, 0.03], eye: 2, limb: L_SHELL });
-  b.add(BOX, 0x2a2a34, { p: [0, 1.32, 0.35], s: [0.4, 0.03, 0.03], r: [0, 0.4, 0], eye: 2, limb: L_SHELL });
+  for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) b.rb(0x2a2a34, { p: [sx * 0.2, 1.3 - i * 0.02, -0.15 + i * 0.35], s: [0.03, 0.04, 0.3], r: [0, sx * (0.5 - i * 0.3), 0], eye: 2, limb: L_SHELL });
+  b.rb(0x2a2a34, { p: [0, 1.32, -0.5], s: [0.5, 0.03, 0.03], eye: 2, limb: L_SHELL });
+  b.rb(0x2a2a34, { p: [0, 1.32, 0.35], s: [0.4, 0.03, 0.03], r: [0, 0.4, 0], eye: 2, limb: L_SHELL });
   return b.build();
 }
 function brood(): THREE.BufferGeometry { // Матка роя: пульсирующий носитель выводка
@@ -330,7 +339,7 @@ function bomber(): THREE.BufferGeometry { // Подрывник: гоблин-с
     b.add(SPH, 0xffe040, { p: [sx * 0.09, 1.05, -0.22], s: [0.055, 0.055, 0.03], glow: 1.8, eye: 1 });
     b.add(CYL6, 0x8a6a2a, { p: [sx * 0.09, 1.06, -0.2], s: [0.09, 0.02, 0.09], r: [Math.PI / 2, 0, 0] });
     b.seg([sx * 0.12, 0.42, 0], [sx * 0.14, 0.0, -0.03], 0.07, cloth, { limb: L_LEG, ph: sx > 0 ? 0 : Math.PI, hip: 0.5 });
-    b.add(BOX, 0x3a2a1a, { p: [sx * 0.14, 0.03, -0.1], s: [0.12, 0.07, 0.2], limb: L_LEG, ph: sx > 0 ? 0 : Math.PI, hip: 0.5 });
+    b.rb(0x3a2a1a, { p: [sx * 0.14, 0.03, -0.1], s: [0.12, 0.07, 0.2], limb: L_LEG, ph: sx > 0 ? 0 : Math.PI, hip: 0.5 });
     b.seg([sx * 0.24, 0.78, 0], [sx * 0.34, 1.4, -0.1], 0.065, skin, { mask: 1 });
     b.add(SPH, skin, { p: [sx * 0.34, 1.42, -0.1], s: [0.09, 0.09, 0.09], mask: 1 });
   }
@@ -341,7 +350,7 @@ function bomber(): THREE.BufferGeometry { // Подрывник: гоблин-с
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; b.add(SPH, 0xe6d29a, { p: [Math.cos(a) * 0.485, 1.78, -0.1 + Math.sin(a) * 0.485], s: [0.03, 0.03, 0.03] }); }
   b.add(SPH, 0xe8e0d0, { p: [0, 1.82, -0.54], s: [0.11, 0.12, 0.03] });
   for (const sx of [-1, 1]) b.add(SPH, 0x1a1a1e, { p: [sx * 0.04, 1.83, -0.57], s: [0.025, 0.03, 0.02] });
-  b.add(BOX, 0x1a1a1e, { p: [0, 1.74, -0.57], s: [0.05, 0.03, 0.02] });
+  b.rb(0x1a1a1e, { p: [0, 1.74, -0.57], s: [0.05, 0.03, 0.02] });
   b.add(CYL6, band, { p: [0, 2.25, -0.1], s: [0.11, 0.07, 0.11] });
   b.seg([0, 2.28, -0.1], [0.1, 2.46, -0.14], 0.02, 0x8a7a5a);
   b.add(OCT, 0xffd03a, { p: [0.1, 2.5, -0.14], s: [0.09, 0.1, 0.09], glow: 2.6, limb: L_FLOAT });
@@ -373,7 +382,7 @@ function runecaster(): THREE.BufferGeometry { // V15: Рунный жрец — 
   b.add(CYL6, gold, { p: [0, 0.1, 0], s: [0.55, 0.05, 0.55], limb: L_ROBE, hip: 1.4 });
   b.add(CYL6, teal, { p: [0, 0.2, 0], s: [0.5, 0.03, 0.5], glow: 0.5, limb: L_ROBE, hip: 1.4 });
   b.add(CYL6, teal, { p: [0, 0.78, 0], s: [0.27, 0.05, 0.27], glow: 0.6 });
-  b.add(BOX, gold, { p: [0, 0.62, -0.26], s: [0.1, 0.5, 0.03], glow: 0.4 });
+  b.rb(gold, { p: [0, 0.62, -0.26], s: [0.1, 0.5, 0.03], glow: 0.4 });
   for (const sx of [-1, 1]) b.add(SPH, gold, { p: [sx * 0.29, 1.2, 0], s: [0.15, 0.1, 0.15] });
   b.add(SPH, robe, { p: [0, 1.5, 0.02], s: [0.25, 0.26, 0.25], mask: 0.3 });
   b.add(SPH, dark, { p: [0, 1.47, -0.15], s: [0.17, 0.17, 0.1] });
@@ -390,7 +399,7 @@ function runecaster(): THREE.BufferGeometry { // V15: Рунный жрец — 
   b.add(CYL6, gold, { p: [0, 1.66, -0.8], s: [0.4, 0.014, 0.4], glow: 1.3, limb: L_FLOAT });
   b.add(OCT, gold, { p: [0, 2.03, -0.8], s: [0.07, 0.12, 0.07], glow: 1.4, limb: L_FLOAT, ph: 1.3 });
   b.add(OCT, gold, { p: [0, 1.29, -0.8], s: [0.07, 0.12, 0.07], r: [Math.PI, 0, 0], glow: 1.4, limb: L_FLOAT, ph: 2.6 });
-  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; b.add(BOX, teal, { p: [Math.cos(a) * 0.5, 1.66 + (i % 2) * 0.12, -0.8 + Math.sin(a) * 0.5], s: [0.09, 0.14, 0.02], r: [0, -a, 0], glow: 1.7, limb: L_FLOAT, ph: i * 1.6 }); }
+  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; b.rb(teal, { p: [Math.cos(a) * 0.5, 1.66 + (i % 2) * 0.12, -0.8 + Math.sin(a) * 0.5], s: [0.09, 0.14, 0.02], r: [0, -a, 0], glow: 1.7, limb: L_FLOAT, ph: i * 1.6 }); }
   return b.build();
 }
 function wyvern(): THREE.BufferGeometry { // V15: Крылатый налётчик — каменный виверн-горгулья
@@ -409,8 +418,8 @@ function wyvern(): THREE.BufferGeometry { // V15: Крылатый налётч�
     b.seg([sx * 0.95, 0.5, 0.0], [sx * 1.95, 0.2, -0.12], 0.04, bone, { limb: L_WING });
     b.seg([sx * 0.95, 0.5, 0.0], [sx * 1.85, 0.12, 0.75], 0.03, bone, { limb: L_WING });
     b.seg([sx * 0.95, 0.5, 0.0], [sx * 1.25, 0.08, 0.95], 0.03, bone, { limb: L_WING });
-    b.add(BOX, memb, { p: [sx * 0.9, 0.2, 0.36], s: [1.35, 0.025, 0.85], r: [0, 0, sx * 0.1], mask: 0.25, limb: L_WING });
-    b.add(BOX, memb, { p: [sx * 1.62, 0.1, 0.36], s: [0.75, 0.02, 0.8], r: [0, sx * 0.22, 0], mask: 0.25, limb: L_WING });
+    b.rb(memb, { p: [sx * 0.9, 0.2, 0.36], s: [1.35, 0.025, 0.85], r: [0, 0, sx * 0.1], mask: 0.25, limb: L_WING });
+    b.rb(memb, { p: [sx * 1.62, 0.1, 0.36], s: [0.75, 0.02, 0.8], r: [0, sx * 0.22, 0], mask: 0.25, limb: L_WING });
     b.add(CONE4, horn, { p: [sx * 0.95, 0.58, -0.02], s: [0.04, 0.16, 0.04], limb: L_WING });
     b.seg([sx * 0.16, -0.14, 0.15], [sx * 0.2, -0.42, -0.02], 0.055, stone);
     for (let j = -1; j <= 1; j++) b.add(CONE4, horn, { p: [sx * 0.2 + j * 0.05, -0.5, -0.1], s: [0.025, 0.12, 0.025], r: [Math.PI + 0.4, 0, j * 0.3] });
@@ -650,7 +659,7 @@ export function setAuraFx(champs: { x: number; y: number; z: number; s: number }
     auraRings = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.05, 6, 30), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 96);
     auraRings.count = 0; auraRings.visible = false; auraRings.frustumCulled = false; auraRings.name = 'aura-rings'; auraRings.renderOrder = 3;
     auraRings.setColorAt(0, _ac.set(0xffffff)); scene.add(auraRings);
-    auraBars = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false }), 64);
+    auraBars = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 8).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false }), 64);
     auraBars.count = 0; auraBars.visible = false; auraBars.frustumCulled = false; auraBars.name = 'aegis-bars'; auraBars.renderOrder = 6;
     auraBars.setColorAt(0, _ac.set(0xffffff)); scene.add(auraBars);
   }

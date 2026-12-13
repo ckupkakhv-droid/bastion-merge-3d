@@ -28,6 +28,10 @@ function geo(key: string, make: () => THREE.BufferGeometry) {
 }
 const G = {
   box: () => geo('box', () => new THREE.BoxGeometry(1, 1, 1)),
+  // V19: скруглённые/точёные формы для монстров и боссов (габарит 1×1×1, ни одного куба)
+  pill: (ax: 'x' | 'y' | 'z' = 'y') => geo('pill' + ax, () => { const g = new THREE.CapsuleGeometry(0.5, 0.5, 3, 12); g.scale(1, 1 / 1.5, 1); if (ax === 'x') g.rotateZ(Math.PI / 2); if (ax === 'z') g.rotateX(Math.PI / 2); return g; }),
+  tcyl: () => geo('tcyl', () => new THREE.CylinderGeometry(0.36, 0.5, 1, 12)),
+  lathe: (key: string, pts: [number, number][], seg = 12) => geo('lathe' + key, () => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg)),
   cyl: (seg = 12) => geo('cyl' + seg, () => new THREE.CylinderGeometry(1, 1, 1, seg)),
   cone: (seg = 8) => geo('cone' + seg, () => new THREE.ConeGeometry(1, 1, seg)),
   sph: (d = 1) => geo('sph' + d, () => new THREE.IcosahedronGeometry(1, d)),
@@ -40,6 +44,16 @@ const G = {
   taper: () => geo('taper', () => new THREE.CylinderGeometry(0.4, 1, 1, 4)),
 };
 
+/** V19: профили точёных деталей (радиус ≤ 0.5, высота −0.5…0.5, снизу вверх). */
+const LP: Record<string, [number, number][]> = {
+  chest: [[0, -0.5], [0.3, -0.5], [0.36, -0.25], [0.47, 0.12], [0.5, 0.3], [0.4, 0.46], [0.18, 0.5], [0, 0.5]],
+  pelvis: [[0, -0.5], [0.34, -0.47], [0.48, -0.2], [0.5, 0.15], [0.42, 0.42], [0.2, 0.5], [0, 0.5]],
+  trunk: [[0, -0.5], [0.5, -0.5], [0.36, -0.42], [0.3, -0.22], [0.29, 0.1], [0.34, 0.3], [0.3, 0.45], [0, 0.5]],
+  volcano: [[0, -0.5], [0.5, -0.5], [0.44, -0.12], [0.3, 0.3], [0.2, 0.5], [0, 0.5]],
+};
+function MR(m: THREE.Material, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1): THREE.Mesh {
+  return M(G.pill(sx >= sy && sx >= sz ? 'x' : sz >= sy ? 'z' : 'y'), m, x, y, z, sx, sy, sz);
+}
 function M(g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1): THREE.Mesh {
   const mesh = new THREE.Mesh(g, m);
   mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz);
@@ -581,13 +595,13 @@ export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, o
   switch (kind) {
     case 'shield': {
       const m = own(palette[1], { r: 0.5 }); const steel = own(0x6a7480, { r: 0.3, m: 0.85 });
-      body.add(M(G.box(), m, 0, 0.7, 0, 0.62, 0.75, 0.5)); body.add(M(G.box(), steel, 0, 1.25, 0, 0.42, 0.38, 0.42));
-      body.add(M(G.box(), glowM(0x5ae0ff), 0, 1.25, -0.22, 0.28, 0.06, 0.02));
-      for (const sx of [-1, 1]) body.add(M(G.box(), steel, sx * 0.22, 0.18, 0, 0.2, 0.36, 0.26));
+      body.add(MR(m, 0, 0.7, 0, 0.62, 0.75, 0.5)); body.add(MR(steel, 0, 1.25, 0, 0.42, 0.38, 0.42));
+      body.add(MR(glowM(0x5ae0ff), 0, 1.25, -0.22, 0.28, 0.06, 0.02));
+      for (const sx of [-1, 1]) body.add(MR(steel, sx * 0.22, 0.18, 0, 0.2, 0.36, 0.26));
       const sh = new THREE.Group(); sh.position.set(0, 0.8, -0.48);
-      sh.add(M(G.box(), mat(0x3a4a6a, { r: 0.3, m: 0.8 }), 0, 0, 0, 1.0, 1.15, 0.1));
-      sh.add(M(G.box(), mat(0x1a4a7a, { e: 0x1a6aff, ei: 0.6 }), 0, 0, -0.05, 0.84, 0.98, 0.03));
-      sh.add(M(G.box(), shieldPanelMaterial(), 0, 0, -0.085, 0.9, 1.04, 0.02));
+      sh.add(MR(mat(0x3a4a6a, { r: 0.3, m: 0.8 }), 0, 0, 0, 1.0, 1.15, 0.1));
+      sh.add(MR(mat(0x1a4a7a, { e: 0x1a6aff, ei: 0.6 }), 0, 0, -0.05, 0.84, 0.98, 0.03));
+      sh.add(MR(shieldPanelMaterial(), 0, 0, -0.085, 0.9, 1.04, 0.02));
       sh.add(M(G.oct(), glowM(0xffffff), 0, 0, -0.1, 0.14, 0.2, 0.06));
       body.add(sh); shield = sh;
       break;
@@ -605,8 +619,8 @@ export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, o
     }
     case 'berserk': {
       const m = own(0xc83a2a, { r: 0.5 });
-      body.add(M(G.box(), m, 0, 0.75, 0.05, 0.44, 0.6, 0.36)); body.add(M(G.box(), m, 0, 1.18, -0.06, 0.32, 0.3, 0.3));
-      for (const sx of [-1, 1]) { body.add(M(G.box(), m, sx * 0.3, 0.75, -0.15, 0.12, 0.55, 0.12)); body.add(M(G.box(), mat(0x2a1a14), sx * 0.13, 0.25, 0, 0.13, 0.5, 0.15)); body.add(M(G.cone(5), mat(0xd8d8d8, { m: 0.9, r: 0.2 }), sx * 0.3, 0.55, -0.42, 0.05, 0.4, 0.05)); }
+      body.add(MR(m, 0, 0.75, 0.05, 0.44, 0.6, 0.36)); body.add(MR(m, 0, 1.18, -0.06, 0.32, 0.3, 0.3));
+      for (const sx of [-1, 1]) { body.add(MR(m, sx * 0.3, 0.75, -0.15, 0.12, 0.55, 0.12)); body.add(MR(mat(0x2a1a14), sx * 0.13, 0.25, 0, 0.13, 0.5, 0.15)); body.add(M(G.cone(5), mat(0xd8d8d8, { m: 0.9, r: 0.2 }), sx * 0.3, 0.55, -0.42, 0.05, 0.4, 0.05)); }
       eyes(1.22, -0.21, 0.05, 0.08, 0xffa020);
       for (let i = 0; i < 4; i++) body.add(M(G.cone(4), glowM(0xff7a1a, 1.8), (i - 1.5) * 0.08, 1.42, 0.04 + i * 0.04, 0.05, 0.22, 0.05));
       body.rotation.x = 0.25;
@@ -614,9 +628,9 @@ export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, o
     }
     case 'titan': {
       const m = own(0x5a606e, { r: 0.35, m: 0.85 }); const core = own(palette[2], { r: 0.5 });
-      body.add(M(G.box(), core, 0, 1.2, 0, 1.4, 1.3, 1.0)); body.add(M(G.box(), m, 0, 1.25, -0.52, 1.5, 1.2, 0.14));
-      body.add(M(G.box(), m, 0, 2.05, -0.05, 0.7, 0.5, 0.65)); body.add(M(G.box(), glowM(0xff4a2a), 0, 2.05, -0.39, 0.46, 0.08, 0.03));
-      for (const sx of [-1, 1]) { body.add(M(G.box(), m, sx * 1.0, 1.55, 0, 0.6, 0.5, 0.75)); body.add(M(G.box(), core, sx * 1.0, 0.95, 0, 0.42, 0.9, 0.5)); body.add(M(G.box(), m, sx * 1.0, 0.42, -0.08, 0.55, 0.4, 0.6)); body.add(M(G.box(), m, sx * 0.4, 0.32, 0, 0.5, 0.64, 0.6)); for (let i = 0; i < 3; i++) body.add(M(G.cone(4), mat(0xd0d4dc, { m: 0.9, r: 0.2 }), sx * (0.85 + i * 0.13), 1.88, 0, 0.06, 0.26, 0.06)); }
+      body.add(MR(core, 0, 1.2, 0, 1.4, 1.3, 1.0)); body.add(MR(m, 0, 1.25, -0.52, 1.5, 1.2, 0.14));
+      body.add(MR(m, 0, 2.05, -0.05, 0.7, 0.5, 0.65)); body.add(MR(glowM(0xff4a2a), 0, 2.05, -0.39, 0.46, 0.08, 0.03));
+      for (const sx of [-1, 1]) { body.add(MR(m, sx * 1.0, 1.55, 0, 0.6, 0.5, 0.75)); body.add(MR(core, sx * 1.0, 0.95, 0, 0.42, 0.9, 0.5)); body.add(MR(m, sx * 1.0, 0.42, -0.08, 0.55, 0.4, 0.6)); body.add(MR(m, sx * 0.4, 0.32, 0, 0.5, 0.64, 0.6)); for (let i = 0; i < 3; i++) body.add(M(G.cone(4), mat(0xd0d4dc, { m: 0.9, r: 0.2 }), sx * (0.85 + i * 0.13), 1.88, 0, 0.06, 0.26, 0.06)); }
       for (let i = 0; i < 4; i++) body.add(M(G.cyl(6), mat(0xc0c8d4, { m: 0.95, r: 0.2 }), (i % 2 ? -1 : 1) * 0.5, 0.9 + Math.floor(i / 2) * 0.6, -0.6, 0.06, 0.04, 0.06));
       break;
     }
@@ -627,39 +641,39 @@ export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, o
       body.add(M(G.ico(), mat(palette[0], { e: palette[0], ei: 1.2 }), 0, 0.4, 0.05, 0.16, 0.16, 0.16));
       for (const x of [-0.2, 0.2]) { const h = M(G.cone(5), mat(0xffe08a, { r: 0.4 }), x, 0.8, 0, 0.06, 0.18, 0.06); h.rotation.z = x * 1.2; body.add(h); }
       eyes(0.5, -0.42, 0.11, 0.18);
-      body.add(M(G.box(), black, 0, 0.33, -0.5, 0.18, 0.04, 0.02));
+      body.add(MR(black, 0, 0.33, -0.5, 0.18, 0.04, 0.02));
       break;
     }
     case 'brute': {
       const m = own(palette[1], { r: 0.6 });
-      body.add(M(G.box(), m, 0, 0.75, 0, 0.9, 0.85, 0.7));
-      body.add(M(G.box(), m, 0, 1.35, -0.05, 0.6, 0.45, 0.55));
-      body.add(M(G.box(), m, -0.6, 0.65, 0, 0.28, 0.75, 0.3));
-      body.add(M(G.box(), m, 0.6, 0.65, 0, 0.28, 0.75, 0.3));
-      body.add(M(G.box(), mat(0x3a2a20), -0.22, 0.18, 0, 0.26, 0.36, 0.3));
-      body.add(M(G.box(), mat(0x3a2a20), 0.22, 0.18, 0, 0.26, 0.36, 0.3));
+      body.add(MR(m, 0, 0.75, 0, 0.9, 0.85, 0.7));
+      body.add(MR(m, 0, 1.35, -0.05, 0.6, 0.45, 0.55));
+      body.add(MR(m, -0.6, 0.65, 0, 0.28, 0.75, 0.3));
+      body.add(MR(m, 0.6, 0.65, 0, 0.28, 0.75, 0.3));
+      body.add(MR(mat(0x3a2a20), -0.22, 0.18, 0, 0.26, 0.36, 0.3));
+      body.add(MR(mat(0x3a2a20), 0.22, 0.18, 0, 0.26, 0.36, 0.3));
       const horn = mat(0xf4ead2, { r: 0.4 });
       const h1 = M(G.cone(6), horn, -0.32, 1.7, -0.05, 0.09, 0.4, 0.09); h1.rotation.z = 0.5; body.add(h1);
       const h2 = M(G.cone(6), horn, 0.32, 1.7, -0.05, 0.09, 0.4, 0.09); h2.rotation.z = -0.5; body.add(h2);
       eyes(1.4, -0.33, 0.07, 0.14, 0xffd23a);
       const pad = mat(0x5a5f6a, { r: 0.3, m: 0.85 });
       for (const sx of [-1, 1]) { body.add(M(G.sph(1), pad, sx * 0.6, 1.1, 0, 0.26, 0.2, 0.26)); body.add(M(G.cone(5), horn, sx * 0.66, 1.3, 0, 0.06, 0.24, 0.06)); }
-      body.add(M(G.box(), pad, 0, 0.85, -0.37, 0.6, 0.4, 0.06));
+      body.add(MR(pad, 0, 0.85, -0.37, 0.6, 0.4, 0.06));
       break;
     }
     case 'golem': {
       const stone = own(0x8a8f99, { r: 0.85 });
       const armor = own(palette[2], { r: 0.3, m: 0.85 });
-      body.add(M(G.box(), stone, 0, 0.95, 0, 1.2, 1.0, 0.85));
-      body.add(M(G.box(), armor, 0, 1.0, -0.45, 1.0, 0.75, 0.12));
-      body.add(M(G.box(), stone, 0, 1.7, 0, 0.6, 0.5, 0.6));
-      body.add(M(G.box(), armor, -0.8, 1.0, 0, 0.42, 1.0, 0.5));
-      body.add(M(G.box(), armor, 0.8, 1.0, 0, 0.42, 1.0, 0.5));
-      body.add(M(G.box(), stone, -0.3, 0.25, 0, 0.42, 0.5, 0.5));
-      body.add(M(G.box(), stone, 0.3, 0.25, 0, 0.42, 0.5, 0.5));
+      body.add(MR(stone, 0, 0.95, 0, 1.2, 1.0, 0.85));
+      body.add(MR(armor, 0, 1.0, -0.45, 1.0, 0.75, 0.12));
+      body.add(MR(stone, 0, 1.7, 0, 0.6, 0.5, 0.6));
+      body.add(MR(armor, -0.8, 1.0, 0, 0.42, 1.0, 0.5));
+      body.add(MR(armor, 0.8, 1.0, 0, 0.42, 1.0, 0.5));
+      body.add(MR(stone, -0.3, 0.25, 0, 0.42, 0.5, 0.5));
+      body.add(MR(stone, 0.3, 0.25, 0, 0.42, 0.5, 0.5));
       eyes(1.75, -0.31, 0.07, 0.14, 0x5affff);
       for (let i = 0; i < 3; i++) { const cr = M(G.oct(), mat(0x5affff, { e: 0x2ad8ff, ei: 1.5 }), (i - 1) * 0.35, 1.6 + (i % 2) * 0.15, 0.4, 0.12, 0.32, 0.12); cr.rotation.x = -0.4; body.add(cr); }
-      body.add(M(G.box(), mat(0x5affff, { e: 0x2ad8ff, ei: 1.5 }), 0, 1.0, -0.52, 0.2, 0.2, 0.04));
+      body.add(MR(mat(0x5affff, { e: 0x2ad8ff, ei: 1.5 }), 0, 1.0, -0.52, 0.2, 0.2, 0.04));
       break;
     }
     case 'flyer': {
@@ -667,8 +681,8 @@ export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, o
       body.position.y = 1.5;
       body.add(M(G.sph(1), m, 0, 0, 0, 0.42, 0.38, 0.42));
       const wm = own(palette[0], { r: 0.5 });
-      const wl = new THREE.Group(); wl.add(M(G.box(), wm, -0.45, 0, 0, 0.8, 0.05, 0.45)); wl.position.x = -0.3;
-      const wr = new THREE.Group(); wr.add(M(G.box(), wm, 0.45, 0, 0, 0.8, 0.05, 0.45)); wr.position.x = 0.3;
+      const wl = new THREE.Group(); wl.add(MR(wm, -0.45, 0, 0, 0.8, 0.05, 0.45)); wl.position.x = -0.3;
+      const wr = new THREE.Group(); wr.add(MR(wm, 0.45, 0, 0, 0.8, 0.05, 0.45)); wr.position.x = 0.3;
       body.add(wl, wr); wings = [wl, wr];
       eyes(0.08, -0.36, 0.09, 0.15);
       for (const x of [-0.18, 0.18]) { const h = M(G.cone(5), mat(0x2a1a2a), x, 0.42, 0, 0.06, 0.28, 0.06); h.rotation.z = -x * 1.5; body.add(h); }
@@ -690,51 +704,109 @@ export function makeMonster(kind: MonsterKind, palette: number[], bossIdx = 0, o
       const main = own(pc, { r: 0.45, m: 0.2 });
       const dark = own(0x2a2a3a, { r: 0.3, m: 0.9 });
       let weakY = 1.0, weakZ = -0.9;
+      const _up = new THREE.Vector3(0, 1, 0);
+      const P = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0) => { const ms = M(g, m, x, y, z, sx, sy, sz); ms.rotation.set(rx, ry, rz); body.add(ms); return ms; };
+      /** Точёная конечность между двумя точками (капсула / конус / сужающийся цилиндр). */
+      const limb = (m: THREE.Material, a: [number, number, number], b: [number, number, number], r: number, g: THREE.BufferGeometry = G.pill()) => {
+        const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b); const len = va.distanceTo(vb) + r * 1.2;
+        const ms = M(g, m, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, r * 2, len, r * 2);
+        ms.quaternion.setFromUnitVectors(_up, vb.sub(va).normalize()); body.add(ms); return ms;
+      };
       switch (bossIdx % 5) {
-        case 0: { // Лесной Древень
-          const bark = own(0x6a4428, { r: 0.9 }); const leaf = own(0x3fae4a, { r: 0.7 });
-          body.add(M(G.cyl(8), bark, 0, 1.1, 0, 0.6, 2.2, 0.6));
-          for (const sx of [-1, 1]) { const a = M(G.cyl(6), bark, sx * 0.85, 1.6, -0.1, 0.16, 1.3, 0.16); a.rotation.z = sx * 0.9; body.add(a); body.add(M(G.sph(1), leaf, sx * 1.4, 2.1, -0.1, 0.45, 0.4, 0.45)); for (let i = 0; i < 3; i++) { const r2 = M(G.cyl(5), bark, sx * (0.35 + i * 0.2), 0.15, (i - 1) * 0.3, 0.1, 0.5, 0.1); r2.rotation.z = sx * 1.1; body.add(r2); } }
-          body.add(M(G.sph(1), leaf, 0, 2.55, 0, 0.95, 0.75, 0.9)); body.add(M(G.sph(1), leaf, -0.5, 2.85, 0.2, 0.55, 0.45, 0.55)); body.add(M(G.sph(1), leaf, 0.55, 2.8, -0.1, 0.5, 0.45, 0.5));
-          for (let i = 0; i < 5; i++) body.add(M(G.sph(0), glowM(0xffe27a, 1.6), Math.cos(i * 1.3) * 0.8, 2.6 + Math.sin(i) * 0.3, Math.sin(i * 1.3) * 0.7, 0.07, 0.07, 0.07));
-          eyes(1.75, -0.58, 0.1, 0.22, 0x9aff5a); weakY = 1.2; weakZ = -0.62;
+        case 0: { // Лесной Древень — точёный дуб-страж: корни, узловатые руки, пышная крона
+          const bark = own(0x6a4428, { r: 0.9 }); const barkD = own(0x4a2e1a, { r: 0.95 }); const leaf = own(0x3fae4a, { r: 0.7 }); const moss = own(0x8ad04a, { r: 0.8 }); const fly = glowM(0xffe27a, 1.6);
+          P(G.lathe('trunk', LP.trunk), bark, 0, 1.25, 0, 1.3, 2.5, 1.15);
+          for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + 0.3; limb(barkD, [Math.cos(a) * 0.36, 0.42, Math.sin(a) * 0.32], [Math.cos(a) * 0.9, 0.05, Math.sin(a) * 0.8], 0.1); }
+          for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; P(G.pill(), barkD, Math.cos(a) * 0.37, 1.35, Math.sin(a) * 0.33, 0.09, 1.3, 0.09); }
+          P(G.sph(2), black, 0, 1.74, -0.33, 0.3, 0.2, 0.1); P(G.sph(1), black, 0, 1.38, -0.37, 0.16, 0.09, 0.06);
+          P(G.pill('x'), barkD, 0, 1.92, -0.38, 0.5, 0.1, 0.12);
+          for (const sx of [-1, 1]) {
+            limb(bark, [sx * 0.32, 2.05, 0], [sx * 0.95, 2.3, -0.1], 0.17); limb(bark, [sx * 0.95, 2.3, -0.1], [sx * 1.25, 1.45, -0.3], 0.14);
+            for (let k = -1; k <= 1; k++) limb(barkD, [sx * 1.25, 1.45, -0.3], [sx * (1.3 + k * 0.1), 1.08, -0.4 - k * 0.06], 0.05, G.cone(8));
+            limb(barkD, [sx * 0.95, 2.3, -0.1], [sx * 1.15, 2.75, 0.05], 0.07, G.cone(8));
+            P(G.sph(2), leaf, sx * 1.05, 2.55, 0, 0.4, 0.34, 0.4); P(G.sph(2), moss, sx * 0.55, 2.15, -0.05, 0.3, 0.16, 0.3);
+          }
+          P(G.sph(2), leaf, 0, 2.78, 0.05, 0.95, 0.72, 0.85); P(G.sph(2), leaf, -0.55, 3.05, 0.2, 0.55, 0.45, 0.55); P(G.sph(2), leaf, 0.55, 3.0, -0.1, 0.5, 0.45, 0.5); P(G.sph(2), moss, 0, 3.3, 0.1, 0.42, 0.32, 0.4);
+          for (let i = 0; i < 6; i++) P(G.sph(1), fly, Math.cos(i * 1.3) * 0.85, 2.7 + Math.sin(i) * 0.35, Math.sin(i * 1.3) * 0.75, 0.07, 0.07, 0.07);
+          eyes(1.76, -0.42, 0.1, 0.19, 0x9aff5a); weakY = 1.2; weakZ = -0.48;
           break;
         }
-        case 1: { // Песчаный Колосс
-          const sand = own(0xd8b070, { r: 0.85 }); const lapis = own(0x2a5ab8, { r: 0.3, m: 0.6 });
-          body.add(M(G.box(), sand, 0, 0.9, 0, 1.3, 1.1, 0.9)); body.add(M(G.box(), sand, 0, 1.75, 0, 1.6, 0.6, 0.95));
-          for (const sx of [-1, 1]) { body.add(M(G.box(), sand, sx * 1.1, 1.55, 0, 0.55, 0.55, 0.6)); body.add(M(G.box(), sand, sx * 1.1, 0.9, -0.05, 0.4, 0.9, 0.45)); body.add(M(G.box(), sand, sx * 0.4, 0.22, 0, 0.45, 0.45, 0.6)); }
-          body.add(M(G.box(), sand, 0, 2.35, 0, 0.6, 0.55, 0.55));
-          for (let i = 0; i < 5; i++) body.add(M(G.box(), i % 2 ? lapis : mat(0xffd34a, { m: 1, r: 0.2 }), 0, 2.15 - i * 0.12, 0.05, 0.95 - i * 0.04, 0.1, 0.62));
-          body.add(M(G.box(), mat(0xffd34a, { m: 1, r: 0.2 }), 0, 2.72, 0, 0.66, 0.16, 0.6));
-          eyes(2.42, -0.28, 0.07, 0.15, 0xffc23a); weakY = 1.0; weakZ = -0.48;
+        case 1: { // Песчаный Колосс — точёный песчаниковый джаггернаут с золотом и бирюзовым ядром
+          const sand = own(0xd8b070, { r: 0.85 }); const sandD = own(0xb08850, { r: 0.9 }); const gold = own(0xffc84a, { r: 0.25, m: 0.95 }); const lapis = own(0x2a5ab8, { r: 0.3, m: 0.6 }); const tq = glowM(0x3ae8d8, 2.2);
+          for (const sx of [-1, 1]) { // ноги: мощное бедро, золотые поножи, тяжёлая стопа
+            limb(sand, [sx * 0.42, 1.05, 0], [sx * 0.5, 0.5, -0.05], 0.27);
+            P(G.tcyl(), gold, sx * 0.5, 0.34, -0.06, 0.27, 0.46, 0.29, Math.PI);
+            P(G.sph(2), sandD, sx * 0.52, 0.1, -0.14, 0.3, 0.13, 0.4); P(G.sph(1), gold, sx * 0.49, 0.66, -0.28, 0.13, 0.13, 0.09);
+          }
+          P(G.lathe('pelvis', LP.pelvis), sand, 0, 1.12, 0, 1.25, 0.62, 0.95);
+          P(G.torus(), gold, 0, 1.3, 0, 0.66, 0.52, 0.9, Math.PI / 2); P(G.torus(), lapis, 0, 1.2, 0, 0.64, 0.5, 0.6, Math.PI / 2);
+          for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * 0.42; P(G.sph(1), i % 2 ? lapis : tq, Math.cos(a) * 0.64, 1.3, Math.sin(a) * 0.5, 0.07, 0.09, 0.05); }
+          P(G.lathe('chest', LP.chest), sand, 0, 1.92, 0, 1.8, 1.15, 1.1);
+          P(G.sph(2), gold, 0, 1.98, -0.42, 0.62, 0.48, 0.16);
+          for (const sx of [-1, 1]) P(G.pill('x'), lapis, sx * 0.3, 1.66, -0.47, 0.42, 0.08, 0.08, 0, 0, sx * 0.45);
+          P(G.sph(1), tq, 0, 1.98, -0.57, 0.2, 0.2, 0.12); P(G.torus(), gold, 0, 1.98, -0.56, 0.27, 0.27, 0.6);
+          for (const sx of [-1, 1]) { // валуны-наплечники, руки, латные кулаки
+            P(G.sph(2), sand, sx * 1.08, 2.2, 0, 0.5, 0.44, 0.5); P(G.torus(), gold, sx * 1.08, 2.06, 0, 0.47, 0.47, 0.6, Math.PI / 2);
+            for (let k = 0; k < 3; k++) P(G.cone(8), sandD, sx * (0.9 + k * 0.17), 2.62 - Math.abs(k - 1) * 0.08, 0.04, 0.07, 0.26, 0.07, 0, 0, -sx * 0.35);
+            limb(sand, [sx * 1.12, 2.0, 0], [sx * 1.3, 1.42, -0.05], 0.22);
+            P(G.tcyl(), gold, sx * 1.34, 1.08, -0.1, 0.27, 0.62, 0.27); P(G.torus(), lapis, sx * 1.34, 0.86, -0.1, 0.28, 0.28, 0.6, Math.PI / 2);
+            P(G.sph(2), sandD, sx * 1.36, 0.62, -0.14, 0.34, 0.31, 0.34); P(G.torus(), gold, sx * 1.36, 0.66, -0.36, 0.2, 0.16, 0.5);
+            for (let k = 0; k < 2; k++) P(G.oct(), tq, sx * (1.78 + k * 0.2), 2.0 + k * 0.45, 0.2 - k * 0.3, 0.09, 0.2, 0.09, 0, 0, sx * 0.3);
+          }
+          P(G.sph(2), sand, 0, 2.64, -0.08, 0.36, 0.38, 0.36); // голова-шлем фараона
+          P(G.sph(2), gold, 0, 2.76, 0.06, 0.43, 0.38, 0.4);
+          for (const sx of [-1, 1]) { P(G.pill(), gold, sx * 0.38, 2.36, 0.02, 0.17, 0.6, 0.15, 0, 0, sx * 0.12); for (let k = 0; k < 3; k++) P(G.torus(), lapis, sx * (0.38 + k * 0.012), 2.52 - k * 0.15, 0.02, 0.1, 0.09, 0.5, Math.PI / 2); }
+          P(G.pill('x'), gold, 0, 2.76, -0.36, 0.62, 0.09, 0.1);
+          P(G.cone(8), gold, 0, 3.08, -0.3, 0.07, 0.26, 0.07, -0.3); P(G.sph(1), tq, 0, 2.95, -0.37, 0.06, 0.06, 0.05);
+          P(G.cone(8), gold, 0, 2.2, -0.32, 0.09, 0.32, 0.08, Math.PI); P(G.pill('x'), lapis, 0, 2.34, -0.34, 0.16, 0.05, 0.05);
+          eyes(2.64, -0.4, 0.07, 0.13, 0xffc23a); weakY = 1.98; weakZ = -0.64;
           break;
         }
-        case 2: { // Владыка Магмы
-          const rock = own(0x2a1a18, { r: 0.85 }); const lava = glowM(0xff5a1a, 2.4);
-          body.add(M(G.dod(), rock, 0, 1.2, 0, 0.95, 1.0, 0.85)); body.add(M(G.dod(), rock, 0, 2.15, -0.05, 0.55, 0.5, 0.5));
-          for (const sx of [-1, 1]) { body.add(M(G.dod(), rock, sx * 1.05, 1.5, 0, 0.45, 0.45, 0.45)); body.add(M(G.dod(), rock, sx * 1.15, 0.85, -0.1, 0.38, 0.5, 0.38)); const hn = M(G.cone(5), mat(0x1a1010, { r: 0.4 }), sx * 0.42, 2.6, 0, 0.1, 0.55, 0.1); hn.rotation.z = -sx * 0.5; body.add(hn); }
-          for (let i = 0; i < 6; i++) body.add(M(G.box(), lava, Math.cos(i) * 0.5, 0.8 + i * 0.18, -0.75 + Math.abs(Math.sin(i)) * 0.1, 0.5, 0.05, 0.05));
-          for (let i = 0; i < 5; i++) body.add(M(G.cone(4), lava, (i - 2) * 0.17, 2.6, 0.1, 0.06, 0.3, 0.06));
-          eyes(2.2, -0.45, 0.08, 0.18, 0xffe05a);
+        case 2: { // Владыка Магмы — базальтовый исполин с вулканами на плечах и лавовыми жилами
+          const rock = own(0x2a1a18, { r: 0.85 }); const rock2 = own(0x3e2820, { r: 0.9 }); const horn = own(0x1a1010, { r: 0.4 }); const lava = glowM(0xff5a1a, 2.4);
+          for (const sx of [-1, 1]) { limb(rock, [sx * 0.4, 1.05, 0], [sx * 0.48, 0.28, -0.05], 0.26); P(G.sph(2), rock2, sx * 0.5, 0.1, -0.12, 0.3, 0.14, 0.38); P(G.sph(1), lava, sx * 0.46, 0.62, -0.27, 0.08, 0.08, 0.05); }
+          P(G.lathe('pelvis', LP.pelvis), rock2, 0, 1.12, 0, 1.15, 0.58, 0.9);
+          P(G.lathe('chest', LP.chest), rock, 0, 1.88, 0, 1.8, 1.2, 1.15);
+          P(G.sph(1), lava, 0, 1.92, -0.5, 0.24, 0.24, 0.14);
+          for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; P(G.pill(), lava, Math.cos(a) * 0.4, 1.92 + Math.sin(a) * 0.36, -0.44, 0.05, 0.34, 0.05, 0, 0, a + Math.PI / 2); }
+          for (const sx of [-1, 1]) {
+            P(G.lathe('volc', LP.volcano), rock2, sx * 1.1, 2.22, 0, 0.8, 0.6, 0.8); P(G.sph(1), lava, sx * 1.1, 2.52, 0, 0.16, 0.07, 0.16);
+            limb(rock, [sx * 1.1, 2.0, 0], [sx * 1.32, 1.38, -0.1], 0.22); limb(rock2, [sx * 1.32, 1.38, -0.1], [sx * 1.3, 0.9, -0.25], 0.2);
+            P(G.sph(1), rock2, sx * 1.3, 0.66, -0.3, 0.34, 0.32, 0.34);
+            for (let k = -1; k <= 1; k++) P(G.sph(1), lava, sx * 1.3 + k * 0.13, 0.72, -0.6, 0.06, 0.06, 0.05);
+            limb(horn, [sx * 0.22, 2.84, 0], [sx * 0.6, 3.08, 0.05], 0.1, G.tcyl()); limb(horn, [sx * 0.6, 3.08, 0.05], [sx * 0.72, 3.5, 0.15], 0.075, G.cone(8));
+          }
+          P(G.sph(2), rock, 0, 2.64, -0.1, 0.36, 0.36, 0.34); P(G.sph(1), rock2, 0, 2.44, -0.22, 0.28, 0.16, 0.24);
+          P(G.pill('x'), lava, 0, 2.46, -0.43, 0.3, 0.06, 0.06);
+          for (let i = 0; i < 5; i++) P(G.cone(6), lava, (i - 2) * 0.14, 3.0 - Math.abs(i - 2) * 0.05, 0.08, 0.05, 0.26, 0.05);
+          eyes(2.68, -0.4, 0.08, 0.15, 0xffe05a); weakY = 1.92; weakZ = -0.62;
           break;
         }
-        case 3: { // Ледяной Левиафан
-          const ice = own(0x7ac8ff, { r: 0.2, m: 0.3 }); const crys = mat(0xdff8ff, { e: 0x5ad8ff, ei: 1.4, t: 0.9 });
-          for (let i = 0; i < 5; i++) body.add(M(G.sph(1), ice, 0, 0.5 + i * 0.32, 0.9 - i * 0.38, 0.62 - i * 0.04, 0.55, 0.62 - i * 0.04));
-          body.add(M(G.box(), ice, 0, 2.05, -0.95, 0.75, 0.42, 0.8)); body.add(M(G.box(), dark, 0, 1.78, -1.0, 0.7, 0.14, 0.7));
-          for (let i = 0; i < 6; i++) body.add(M(G.oct(), crys, 0, 1.0 + i * 0.3, 1.0 - i * 0.36, 0.12, 0.42, 0.12));
-          for (const sx of [-1, 1]) { const f = M(G.oct(), crys, sx * 0.8, 1.1, 0.2, 0.15, 0.6, 0.35); f.rotation.z = sx * 1.1; body.add(f); }
-          eyes(2.15, -1.32, 0.08, 0.24, 0x7af0ff); weakY = 1.4; weakZ = -0.75;
+        case 3: { // Ледяной Левиафан — змей с точёной ледяной головой, клыками и кристальным гребнем
+          const ice = own(0x7ac8ff, { r: 0.2, m: 0.3 }); const belly = own(0xd8f4ff, { r: 0.3 }); const crys = mat(0xdff8ff, { e: 0x5ad8ff, ei: 1.4, t: 0.9 });
+          for (let i = 0; i < 5; i++) { P(G.sph(2), ice, 0, 0.5 + i * 0.32, 0.9 - i * 0.38, 0.62 - i * 0.04, 0.55, 0.62 - i * 0.04); P(G.sph(1), belly, 0, 0.42 + i * 0.32, 0.5 - i * 0.38, 0.4 - i * 0.03, 0.3, 0.2); }
+          limb(ice, [0, 0.45, 1.2], [0, 0.35, 2.0], 0.3, G.cone(8));
+          P(G.sph(2), ice, 0, 2.1, -0.95, 0.42, 0.34, 0.55); P(G.sph(2), ice, 0, 2.0, -1.36, 0.28, 0.2, 0.32);
+          P(G.sph(2), dark, 0, 1.8, -1.2, 0.3, 0.11, 0.4);
+          for (const sx of [-1, 1]) {
+            for (let k = 0; k < 2; k++) P(G.cone(6), belly, sx * (0.11 + k * 0.08), 1.9, -1.5 + k * 0.14, 0.035, 0.15, 0.035, Math.PI);
+            limb(crys, [sx * 0.3, 2.2, -0.75], [sx * 0.62, 2.45, -0.35], 0.07, G.cone(8));
+            const f = P(G.oct(), crys, sx * 0.8, 1.1, 0.2, 0.15, 0.6, 0.35); f.rotation.z = sx * 1.1;
+          }
+          for (let i = 0; i < 6; i++) P(G.oct(), crys, 0, 1.0 + i * 0.3, 1.0 - i * 0.36, 0.12, 0.42, 0.12);
+          for (let i = 0; i < 3; i++) P(G.oct(), crys, 0, 2.48 - i * 0.04, -1.1 + i * 0.22, 0.09, 0.3 - i * 0.05, 0.09, 0.4);
+          eyes(2.18, -1.37, 0.08, 0.24, 0x7af0ff); weakY = 1.4; weakZ = -0.75;
           break;
         }
-        default: { // Звёздный Пожиратель
+        default: { // Звёздный Пожиратель — сфера пустоты с короной кристаллов и щупальцами
           const vo = own(0x1a0a3a, { r: 0.3, m: 0.4 }); const gl = glowM(0xc06aff, 2.2);
           body.add(M(G.sph(2), vo, 0, 1.5, 0, 1.1, 1.1, 1.1));
           body.add(M(G.sph(1), bossEyeMat(0xffe27a), 0, 1.6, -1.0, 0.36, 0.36, 0.18));
           body.add(M(G.sph(1), mat(0x000000), 0, 1.6, -1.12, 0.14, 0.2, 0.06));
+          P(G.torus(), gl, 0, 1.6, -0.98, 0.48, 0.48, 0.5);
           for (let i = 0; i < 3; i++) { const t = M(G.torus(), gl, 0, 1.5, 0, 1.5 + i * 0.25, 1.5 + i * 0.25, 0.4); t.rotation.set(Math.PI / 2 + i * 0.4, i * 0.6, 0); body.add(t); }
-          for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; const tn = M(G.cone(5), vo, Math.cos(a) * 0.75, 0.4, Math.sin(a) * 0.75, 0.13, 0.9, 0.13); tn.rotation.x = Math.PI; body.add(tn); }
+          for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, c = Math.cos(a), s2 = Math.sin(a); limb(vo, [c * 0.6, 0.75, s2 * 0.6], [c * 0.85, 0.35, s2 * 0.85], 0.13, G.tcyl()); limb(vo, [c * 0.85, 0.35, s2 * 0.85], [c * 0.95, -0.05, s2 * 0.95], 0.09, G.cone(8)); }
+          for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.38; limb(gl, [Math.sin(a) * 0.7, 2.3, Math.cos(a) * -0.2], [Math.sin(a) * 1.05, 2.95 - Math.abs(i - 2) * 0.12, Math.cos(a) * -0.1], 0.07, G.oct()); }
           weakY = 1.15; weakZ = -1.0;
         }
       }
