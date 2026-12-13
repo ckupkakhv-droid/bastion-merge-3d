@@ -71,13 +71,13 @@ export class FX {
   /** Выстрел: звёздная оптическая вспышка, газ из дульного тормоза вбок, искры вперёд. */
   muzzleBlast(pos: THREE.Vector3, dir: THREE.Vector3, color: number, power = 1, brake = true) {
     this.flash(pos, color, 0.9 * power + 0.4, 0.07);
-    this.flash(_p.copy(pos).addScaledVector(dir, 0.25 * power), 0xffffff, 0.45 * power, 0.05);
+    this.flash(_p.copy(pos).addScaledVector(dir, 0.25 * power), 0xfff2d8, 0.32 * power, 0.05);
     const sx = -dir.z, sz = dir.x;
     const n = Math.round(1 + power * 1.5);
     for (let i = 0; i < n; i++) {
       for (const s of brake ? [-1, 1] : [0]) {
         const sp = 1.2 + Math.random() * 1.6;
-        this.vfx.puff(pos.x, pos.y, pos.z, (sx * s + dir.x * 0.6) * sp, 0.3 + Math.random() * 0.6, (sz * s + dir.z * 0.6) * sp, 0.55 + Math.random() * 0.3, 0.07 + 0.05 * power, 0xcfd4dc, 0, 0.5);
+        this.vfx.puff(pos.x, pos.y, pos.z, (sx * s + dir.x * 0.6) * sp, 0.3 + Math.random() * 0.6, (sz * s + dir.z * 0.6) * sp, 0.5 + Math.random() * 0.25, 0.06 + 0.04 * power, 0xcfd4dc, 0, 0.36);
       }
     }
     for (let i = 0; i < 2 + power * 2; i++) this.vfx.spark(pos.x, pos.y, pos.z, dir.x * 7 + (Math.random() - 0.5) * 2.5, dir.y * 7 + Math.random() * 1.5, dir.z * 7 + (Math.random() - 0.5) * 2.5, 0.16, 0.035, -6, 2, color);
@@ -85,8 +85,8 @@ export class FX {
   /** Разрыв на земле: кольцо пыли и столб дыма. */
   impactDust(pos: THREE.Vector3, r: number, color = 0xb8ac98) {
     const k = Math.min(8, 3 + Math.round(r * 2));
-    for (let i = 0; i < k; i++) { const a = i / k * Math.PI * 2 + Math.random() * 0.4, sp = 1.5 + r; this.vfx.puff(pos.x + Math.cos(a) * r * 0.3, 0.2, pos.z + Math.sin(a) * r * 0.3, Math.cos(a) * sp, 0.6 + Math.random(), Math.sin(a) * sp, 0.9, 0.16 + r * 0.06, color, 0, 0.5); }
-    this.vfx.puff(pos.x, 0.4, pos.z, 0, 2.2, 0, 1.1, 0.25 + r * 0.08, 0x8a8478, 0, 0.5);
+    for (let i = 0; i < k; i++) { const a = i / k * Math.PI * 2 + Math.random() * 0.4, sp = 1.5 + r; this.vfx.puff(pos.x + Math.cos(a) * r * 0.3, 0.2, pos.z + Math.sin(a) * r * 0.3, Math.cos(a) * sp, 0.6 + Math.random(), Math.sin(a) * sp, 0.8, 0.14 + r * 0.05, color, 0, 0.4); }
+    this.vfx.puff(pos.x, 0.4, pos.z, 0, 2.2, 0, 0.9, 0.2 + r * 0.06, 0x9a9488, 0, 0.36);
   }
 
   // ---------- частицы (батч-искры с растяжением по скорости) ----------
@@ -241,15 +241,15 @@ export class FX {
   /** Клубящийся гриб дыма: кольцо у земли + поднимающаяся колонна. */
   smokeCloud(pos: THREE.Vector3, r: number, color = 0x6a6460, n = 7) {
     const x = pos.x, z = pos.z;
-    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + Math.random(); const d = r * (0.3 + Math.random() * 0.5); this.vfx.puff(x + Math.cos(a) * d, 0.25 + Math.random() * 0.3, z + Math.sin(a) * d, Math.cos(a) * r * 1.2, 0.4 + Math.random() * 0.6, Math.sin(a) * r * 1.2, (1.1 + Math.random() * 0.6) * (0.8 + Math.random() * 0.4), 0.28 + r * 0.16, color, 1, 0.85); }
-    for (let i = 0; i < Math.ceil(n / 2); i++) this.vfx.puff(x + (Math.random() - 0.5) * 0.4, 0.5 + i * 0.35, z + (Math.random() - 0.5) * 0.4, 0, 1.6 + i * 0.5, 0, 1.5 + i * 0.2, 0.3 + r * 0.14, i === 0 ? 0x3a3434 : color, 1, 0.85);
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + Math.random(); const d = r * (0.3 + Math.random() * 0.5); this.vfx.puff(x + Math.cos(a) * d, 0.25 + Math.random() * 0.3, z + Math.sin(a) * d, Math.cos(a) * r * 1.2, 0.4 + Math.random() * 0.6, Math.sin(a) * r * 1.2, (0.95 + Math.random() * 0.5) * (0.8 + Math.random() * 0.4), 0.22 + r * 0.12, color, 1, 0.55); }
+    for (let i = 0; i < Math.ceil(n / 3); i++) this.vfx.puff(x + (Math.random() - 0.5) * 0.4, 0.5 + i * 0.35, z + (Math.random() - 0.5) * 0.4, 0, 1.6 + i * 0.5, 0, 1.2 + i * 0.2, 0.24 + r * 0.1, color, 1, 0.5);
   }
   /** Многослойный взрыв: оптическая вспышка → GLSL огненные шары с эрозией → ударная волна → искры/камни → клубы → ожог. */
   explosion(pos: THREE.Vector3, c1: number, c2 = 0xffffff, scale = 1, smokeColor = 0x5e5856) {
     this.peak.explosions++;
     const x = pos.x, y = Math.max(0.35, pos.y), z = pos.z, at = _at.set(x, y, z);
-    this.vfx.flare(x, y, z, 0xffffff, 1.9 * scale, 0.1);
-    this.vfx.flare(x, y, z, c1, 3.4 * scale, 0.22 + 0.05 * scale);
+    this.vfx.flare(x, y, z, 0xfff2d8, 1.25 * scale, 0.08);
+    this.vfx.flare(x, y, z, c1, 2.5 * scale, 0.18 + 0.04 * scale);
     this.vfx.fireball(x, y, z, 1.5 * scale, c1, c2, 0.5 + 0.12 * scale, 1.0 + scale * 0.4);
     if (scale >= 0.9) for (let i = 0; i < Math.min(3, Math.round(scale * 1.5)); i++) { const a = Math.random() * 6.28, d = 0.35 * scale; this.vfx.fireball(x + Math.cos(a) * d, y + 0.2 + Math.random() * 0.4 * scale, z + Math.sin(a) * d, (0.8 + Math.random() * 0.5) * scale, c1, c2, 0.55 + 0.15 * scale, 1.6 + scale * 0.5); }
     this.burst(at, c1, Math.round(12 * scale), 7 * scale, 0.09, 0.55, -9, 0.7);
@@ -310,8 +310,8 @@ export class FX {
     if (el === 'cryo') this.iceSpikes(pos, boss ? 2 : 0.6, boss ? 8 : 4, 0xbff4ff);
     if (el === 'volt') this.vfx.shock(pos.x, pos.z, 0x9fe0ff, boss ? 4 : 1.4, 0.35, 0, 0.06);
     this.burst(pos, spark, boss ? 40 : 12, boss ? 8 : 4.5, 0.11, 0.5, -6, 0.7);
-    this.flash(pos, spark, boss ? 4 : 1.4, 0.12);
-    this.smokeCloud(_s.copy(pos).setY(0.3), boss ? 1.6 : 0.45, smoke, boss ? 8 : 3);
+    this.flash(pos, spark, boss ? 3 : 1.0, 0.1);
+    this.smokeCloud(_s.copy(pos).setY(0.3), boss ? 1.3 : 0.35, smoke, boss ? 6 : 2);
   }
   /** Огненный/морозный конус из ствола. */
   cone(from: THREE.Vector3, dir: THREE.Vector3, c1: number, c2: number, len = 5, n = 18) {
@@ -322,7 +322,7 @@ export class FX {
     }
     const hot = c1 === 0xff7a1a || c1 === 0xff5a1a;
     if (hot) this.vfx.fireball(from.x + dir.x * 1.6, from.y + dir.y * 1.6, from.z + dir.z * 1.6, 0.7, c1, c2, 0.35, 0.8);
-    for (let i = 0; i < 3; i++) { const d = 1 + i * 1.2; this.vfx.puff(from.x + dir.x * d, from.y + dir.y * d, from.z + dir.z * d, dir.x * 3, 0.8, dir.z * 3, 0.6 * (0.8 + Math.random() * 0.4), 0.18 + i * 0.06, hot ? 0x5a4a44 : 0xe6f6ff, 1, 0.75, 1.2); }
+    for (let i = 0; i < 3; i++) { const d = 1 + i * 1.2; this.vfx.puff(from.x + dir.x * d, from.y + dir.y * d, from.z + dir.z * d, dir.x * 3, 0.8, dir.z * 3, 0.6 * (0.8 + Math.random() * 0.4), 0.15 + i * 0.05, hot ? 0x5a4a44 : 0xe6f6ff, 1, 0.48, 1.2); }
   }
   /** Сингулярность: частицы стягиваются к центру. */
   implode(pos: THREE.Vector3, color: number, r = 2.5, n = 26) {

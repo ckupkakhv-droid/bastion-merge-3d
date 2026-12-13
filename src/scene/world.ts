@@ -59,6 +59,7 @@ export class World {
   groundMat: THREE.MeshStandardMaterial;
   laneMat: THREE.MeshStandardMaterial;
   edgeMat: THREE.MeshStandardMaterial;
+  capMat: THREE.MeshStandardMaterial;
   gridGroup = new THREE.Group();
   tiles: THREE.Mesh[] = [];
   tileMats: THREE.MeshStandardMaterial[] = [];
@@ -156,7 +157,7 @@ export class World {
     lane.rotation.x = -Math.PI / 2; lane.position.set(0, 0.01, -26); lane.receiveShadow = true;
     this.scene.add(lane);
     this.edgeMat = new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.75, flatShading: true });
-    const capMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.6, flatShading: true });
+    const capMat = this.capMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.6, flatShading: true });
     const curbGeo = new THREE.CylinderGeometry(0.22, 0.3, 60, 6, 1); curbGeo.rotateX(Math.PI / 2);
     for (const x of [-LANE_HALF - 0.75, LANE_HALF + 0.75]) {
       const e = new THREE.Mesh(curbGeo, this.edgeMat); e.position.set(x, 0.14, -26); e.receiveShadow = true; e.castShadow = true; this.scene.add(e);
@@ -351,6 +352,8 @@ export class World {
     this.ambMat.color.set([0xffe27a, 0xffd8a0, 0xff7a2a, 0xffffff, 0xe0c8ff][idx]);
     this.ambMat.size = [0.2, 0.12, 0.2, 0.24, 0.16][idx];
   }
+  /** V18: цвет каменной кромки бордюра под биом (песчаник, базальт, снег, аметист). */
+  static capFor(b: BiomeDef) { return ({ tree: 0xd8d2c4, cactus: 0xf0cf96, lava: 0x2c2428, ice: 0xf6fbff, crystal: 0x5a46a0 } as Record<string, number>)[b.prop] ?? 0xd8d2c4; }
   private blendC(a: number, b: number, k: number) { return new THREE.Color(a).lerp(new THREE.Color(b), k); }
   private currentBiomeBlend(): BiomeDef {
     const k = this.biomeK; const a = this.biomeFrom, b = this.biomeTo;
@@ -365,17 +368,32 @@ export class World {
     this.groundMat.color.copy(this.blendC(a.ground, b.ground, k));
     this.laneMat.color.copy(this.blendC(a.lane, b.lane, k));
     this.edgeMat.color.copy(this.blendC(a.accent, b.accent, k));
+    this.capMat.color.copy(this.blendC(World.capFor(a), World.capFor(b), k));
     this.sun.color.copy(this.blendC(a.sun, b.sun, k));
     this.sun.intensity = a.sunI + (b.sunI - a.sunI) * k;
     this.hemi.color.copy(this.blendC(a.hemiSky, b.hemiSky, k));
     this.hemi.groundColor.copy(this.blendC(a.hemiGround, b.hemiGround, k));
   }
 
+  /** V18: каждый биом строит свою группу пропсов один раз и дальше только переключается видимостью —
+   *  неактивные биомы стоят 0 draw calls, повторные смены не создают новых буферов на GPU. */
+  biomeGroups: (THREE.Group | undefined)[] = [];
+  private biomeFloat: THREE.Group[] = [];
+  private biomePulse: THREE.MeshStandardMaterial[][] = [];
   private buildProps(b: BiomeDef) {
-    for (const ch of [...this.props.children]) { this.props.remove(ch); if ((ch as THREE.InstancedMesh).isInstancedMesh) (ch as THREE.InstancedMesh).dispose(); }
-    for (const ch of [...this.floatGroup.children]) { this.floatGroup.remove(ch); (ch as THREE.InstancedMesh).dispose?.(); }
-    if (!this.floatGroup.parent) this.props.add(this.floatGroup); else this.props.add(this.floatGroup);
-    this.pulseMats = [];
+    const idx = this.biomeIndex;
+    if (!this.biomeGroups[idx]) {
+      const root = this.props;
+      const g = new THREE.Group(); g.name = 'biome-' + b.prop; g.userData.prop = b.prop;
+      this.props = g; this.floatGroup = new THREE.Group(); g.add(this.floatGroup); this.pulseMats = [];
+      try { this.buildPropsInto(b); } finally { this.props = root; }
+      this.biomeGroups[idx] = g; this.biomeFloat[idx] = this.floatGroup; this.biomePulse[idx] = this.pulseMats;
+      root.add(g);
+    }
+    this.biomeGroups.forEach((g, i) => { if (g) g.visible = i === idx; });
+    this.floatGroup = this.biomeFloat[idx]; this.pulseMats = this.biomePulse[idx];
+  }
+  private buildPropsInto(b: BiomeDef) {
     let seed = 1234 + this.biomeIndex * 77;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const spots: [number, number, number][] = [];
@@ -403,6 +421,10 @@ export class World {
         addInst(G.cone(7), mat(0x4cbf5a, { r: 0.75 }), NS, (d, [x, z, s]) => { d.position.set(x, 2.25 * s, z); d.scale.set(0.58 * s, 1.15 * s, 0.58 * s); }, false);
         addInst(G.sph(1), mat(0x3fa84a, { r: 0.85 }), NS, (d, [x, z, s], i) => { d.position.set(x + (i % 2 ? -1.3 : 1.3), 0.25, z + 1.1); d.scale.set(0.6 * s, 0.45 * s, 0.6 * s); }, false);
         addInst(G.dod(), mat(0x9aa0a8, { r: 0.9 }), 18, (d, [x, z, s], i) => { d.position.set(x - 1.6, 0.15, z - 0.9); d.scale.set(0.35 * s, 0.25 * s, 0.3 * s); d.rotation.set(i, i * 2, 0); }, false);
+        // V18: россыпи полевых цветов у опушек
+        const fl = addInst(G.ico(), mat(0xffffff, { r: 0.6 }), 60, (d, _s, i) => { const [x, z, s] = spots[i % NS]; const k = Math.floor(i / NS); d.position.set(x + (k ? 0.9 : -0.8) * s, 0.12, z + (k ? -0.7 : 0.6)); d.scale.setScalar(0.11 + (i % 3) * 0.03); }, false);
+        const fc = [0xff7aa8, 0xffe14a, 0xffffff, 0xb07aff], c3 = new THREE.Color();
+        for (let i = 0; i < 60; i++) fl.setColorAt(i, c3.set(fc[i % fc.length]));
         farMat = mat(0x5a8a6a, { r: 0.9 });
         break;
       }
@@ -448,6 +470,11 @@ export class World {
         addInst(G.oct(), ice2, NS * 2, (d, _s, i) => { const [x, z, s] = spots[Math.floor(i / 2)]; const sx = i % 2 ? 1 : -1; d.position.set(x + sx * 0.42 * s, 0.6 * s, z + 0.2 * sx); d.scale.set(0.22 * s, 0.9 * s, 0.22 * s); d.rotation.set(0.1 * sx, i, sx * 0.5); }, false);
         addInst(G.dod(), mat(0xe6f2ff, { r: 0.6 }), NS, (d, [x, z, s], i) => { d.position.set(x + 1.3, 0.3, z - 0.9); d.scale.set(0.6 * s, 0.45 * s, 0.55 * s); d.rotation.set(i, i * 1.3, 0); }, false);
         addInst(G.sph(2), mat(0xffffff, { r: 0.7 }), 18, (d, _s, i) => { const side = i % 2 ? 1 : -1; d.position.set(side * (LANE_HALF + 8 + (i % 3) * 4), -0.5, 4 - i * 3.2); d.scale.set(4.5, 1.4, 3); }, false);
+        // V18: заснеженные ели — тёмная хвоя под снежными шапками
+        const pine = (i: number): [number, number, number] => { const [x, z, s] = spots[(i * 2 + 1) % NS]; return [x + Math.sign(x) * 2.0, z - 1.3, s * 1.1]; };
+        addInst(G.cyl(6), mat(0x5a3a2a, { r: 0.9 }), 22, (d, _s, i) => { const [x, z, s] = pine(i); d.position.set(x, 0.45 * s, z); d.scale.set(0.14 * s, 0.9 * s, 0.14 * s); }, false);
+        addInst(G.cone(7), mat(0x1f5a4e, { r: 0.8 }), 22, (d, _s, i) => { const [x, z, s] = pine(i); d.position.set(x, 1.45 * s, z); d.scale.set(0.82 * s, 1.6 * s, 0.82 * s); });
+        addInst(G.cone(7), mat(0xf8fcff, { r: 0.55 }), 22, (d, _s, i) => { const [x, z, s] = pine(i); d.position.set(x, 2.15 * s, z); d.scale.set(0.6 * s, 1.15 * s, 0.6 * s); }, false);
         farMat = mat(0xeaf4ff, { r: 0.5 });
         break;
       }

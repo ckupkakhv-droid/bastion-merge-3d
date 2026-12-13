@@ -485,14 +485,15 @@ function crowdMaterial(): THREE.MeshStandardMaterial {
         normal = normalize(abs(det) * normal - grad);
       }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += vColor.rgb * vGlow + vFlash + vEyeC;
+      totalEmissiveRadiance += vColor.rgb * vGlow + vEyeC;
+      { float rimF = 1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0); totalEmissiveRadiance += vFlash * (0.45 + 1.15 * rimF * rimF); }
       float fk = 0.5 + 0.5 * sin(uTime * 17.0 + vSeed * 3.0 + vOP.y * 7.0) * (0.6 + 0.4 * sin(uTime * 29.0 + vOP.x * 9.0));
       totalEmissiveRadiance += vec3(1.0, 0.36, 0.06) * vS.y * (0.35 + 0.65 * fk) * (0.55 + 0.45 * smoothstep(0.0, 1.8, vOP.y));
       totalEmissiveRadiance += vec3(0.2, 0.62, 1.0) * vS.x * 0.22 + vec3(0.14, 0.5, 0.08) * vS.z * (0.2 + 0.15 * sin(uTime * 6.0 + vSeed));
       totalEmissiveRadiance += vec3(0.45, 0.8, 1.0) * vS2.x * (0.4 + 0.6 * sin(uTime * 55.0 + vOP.y * 10.0));
       totalEmissiveRadiance += vec3(1.0, 0.85, 0.35) * vS.w * 0.12 * (0.5 + 0.5 * sin(uTime * 14.0));`);
   };
-  m.customProgramCacheKey = () => 'crowd-v13';
+  m.customProgramCacheKey = () => 'crowd-v18';
   return m;
 }
 
