@@ -16,13 +16,13 @@ export const PERKS: PerkDef[] = [
   { id: 'gravity', name: 'Грави-воронка', icon: '🌀', rarity: 'epic', desc: 'Взрывы стягивают врагов к центру', max: 3, color: '#b080ff' },
   { id: 'critres', name: 'Резонанс крита', icon: '🎯', rarity: 'epic', desc: 'Крит: −0.4 с отката навыков', max: 3, color: '#ff6a8a' },
   { id: 'alchemy', name: 'Алхимия призыва', icon: '⚗️', rarity: 'common', desc: '+15% шанс призыва на +1 уровень', max: 4, color: '#7affb0' },
-  { id: 'synergy2', name: 'Сила синергий', icon: '🔗', rarity: 'rare', desc: 'Бонусы соседних связок x2', max: 3, color: '#ff9af0' },
+  { id: 'synergy2', name: 'Сила синергий', icon: '🔗', rarity: 'rare', desc: 'Бонусы соседних связок +50% за уровень', max: 3, color: '#ff9af0' },
   { id: 'shrapnel', name: 'Золотая шрапнель', icon: '🪙', rarity: 'common', desc: 'Убийства с разлётом: +35% золота', max: 5, color: '#ffc83a' },
   { id: 'shield', name: 'Энергощит стен', icon: '🛡️', rarity: 'common', desc: 'Каждые 15 убийств — щит бастиону', max: 4, color: '#5ae0ff' },
   { id: 'meteor', name: 'Метеорный дождь', icon: '☄️', rarity: 'epic', desc: 'Каждый 12-й выстрел — метеор с неба', max: 3, color: '#ff7a3a' },
   { id: 'mpulse', name: 'Импульс слияния', icon: '🌊', rarity: 'legendary', desc: 'Слияние бьёт волной по всей арене', max: 3, color: '#ffffff' },
   { id: 'overclock', name: 'Разгон турелей', icon: '⚙️', rarity: 'common', desc: '+15% скорострельность', max: 5, color: '#c0d0ff' },
-  { id: 'bounty', name: 'Охота за головами', icon: '💀', rarity: 'legendary', desc: 'Боссы и големы: x2 урона и золота', max: 2, color: '#ffd34a' },
+  { id: 'bounty', name: 'Охота за головами', icon: '💀', rarity: 'legendary', desc: 'Боссы и големы: +50% урона и золота за уровень', max: 2, color: '#ffd34a' },
 ];
 
 export const RARITY: Record<PerkRarity, { name: string; w: number; color: string }> = {

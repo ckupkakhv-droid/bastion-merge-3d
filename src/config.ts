@@ -1,5 +1,5 @@
 // Игровые данные и баланс. Все числа здесь — их удобно подкручивать.
-import { hpDifficulty, goldTrim, hpExtra } from './balance';
+import { hpDifficulty, goldTrim, hpExtra, rangeHpMul } from './balance';
 
 export type AttackKind =
   | 'bolt' | 'shell' | 'flame' | 'frost' | 'tesla' | 'rocket'
@@ -111,7 +111,7 @@ export function monsterHp(wave: number): number {
   const onboard = wave <= 4 ? 0.62 + wave * 0.06 : 1;
   let hp = 8 * Math.pow(1.2, Math.min(wave, 9) - 1);
   if (wave > 9) hp *= Math.pow(1.245, wave - 9);
-  return hp * onboard * (1 + wave * 0.012) * hpDifficulty(wave) * hpExtra(wave); // V15: ×1.25→1.35 к V14; V14: волны 5+ заметно плотнее
+  return hp * onboard * (1 + wave * 0.012) * hpDifficulty(wave) * hpExtra(wave) * rangeHpMul(wave); // V16: короче дальность → HP ×0.8; V15: ×1.25→1.35 к V14; V14: волны 5+ заметно плотнее
 }
 export function goldPerKill(wave: number): number {
   return 2 * Math.pow(1.152, wave - 1) * (wave <= 4 ? 1.25 : 1) * goldTrim(wave); // V12: щедрый старт 1–4; V14: с 6-й волны ~0.75×
@@ -172,8 +172,8 @@ export const RELIC_MAX = 10;
 export type TalentId = 'startTier' | 'permMerge' | 'starDmg' | 'starGold' | 'aura';
 export interface TalentDef { id: TalentId; name: string; icon: string; desc: string; base: number; growth: number; max: number; }
 export const TALENTS: TalentDef[] = [
-  { id: 'starDmg', name: 'Звёздная ярость', icon: '🌟', desc: 'x1.5 урон за уровень', base: 1, growth: 1.8, max: 99 },
-  { id: 'starGold', name: 'Звёздная казна', icon: '💎', desc: 'x1.4 золото за уровень', base: 1, growth: 1.8, max: 99 },
+  { id: 'starDmg', name: 'Звёздная ярость', icon: '🌟', desc: '+урон (каждый уровень чуть меньше, ур.10 ≈ +360%)', base: 1, growth: 1.8, max: 99 },
+  { id: 'starGold', name: 'Звёздная казна', icon: '💎', desc: '+золото (каждый уровень чуть меньше, ур.10 ≈ +270%)', base: 1, growth: 1.8, max: 99 },
   { id: 'startTier', name: 'Старт выше', icon: '⏫', desc: '+1 уровень призыва навсегда', base: 3, growth: 2.5, max: 6 },
   { id: 'permMerge', name: 'Вечное слияние', icon: '♾️', desc: 'Авто-слияние с первой волны', base: 5, growth: 1, max: 1 },
   { id: 'aura', name: 'Золотая цитадель', icon: '🏰', desc: 'Золотая аура: +25% всё', base: 12, growth: 1, max: 1 },

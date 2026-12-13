@@ -63,3 +63,37 @@ export function awakenCost(tier: number): number { return 18 + tier * 4; }
 export const GEM_SURGE = 20, GEM_CRATE = 35, SURGE_SECONDS = 25;
 /** Звёздная пыль за перерождение. */
 export function dustForWave(w: number): number { return w < 10 ? 0 : Math.pow(w - 9, 1.45); } // V15: перерождение окупается уже с 10-й волны, раз стена теперь ближе
+
+// ---------------- V16: дальность турелей под экран телефона + «вёдра» бонусов ----------------
+/** Линии вступления в бой по оси Z (стена = 1.2, точка появления = −25). На 390×844: −8 ≈ 355 px, −11 ≈ 320 px, −14 ≈ 289 px — ниже верхнего HUD (~215 px). */
+export const ENGAGE_Z = { close: -8, mid: -11, long: -14 } as const;
+export type EngageClass = keyof typeof ENGAGE_Z;
+/** Ни одна атака (пушка цитадели, метеоры, цепи, навыки) не бьёт выше этой линии. */
+export const ENGAGE_MIN_Z = -14;
+/** Враги появляются чуть ближе (≈ 244 px), чтобы не было пустой дороги. Камера по-прежнему кадрируется по SPAWN_Z. */
+export const SPAWN_AT = -19;
+export function engageClassOfKind(kind: string): EngageClass {
+  if (kind === 'flame' || kind === 'shell' || kind === 'frost') return 'close';
+  if (kind === 'rocket' || kind === 'rail' || kind === 'solar' || kind === 'nova' || kind === 'archon') return 'long';
+  return 'mid';
+}
+/** Более короткая дистанция = меньше времени под огнём: HP волн 4+ мягко снижено. */
+export const RANGE_HP = 0.68;
+export function rangeHpMul(w: number): number { return w <= 3 ? 0.9 : RANGE_HP; }
+/** Звёздная кузня: убывающая отдача вместо ×1.5 / ×1.4 за уровень. */
+export function starDmgBonus(lv: number): number { return 0.5 * lv / (1 + 0.04 * lv); }
+export function starGoldBonus(lv: number): number { return 0.4 * lv / (1 + 0.05 * lv); }
+/** Мета-ведро: всё постоянное складывается, затем мягкий потолок после +300%. */
+export function metaBucket(sum: number): number { return sum <= 3 ? 1 + sum : 4 + Math.pow(sum - 3, 0.75); }
+/** Крит: потолок 65%, каждый лишний 1% шанса = +1.5% крит-урона. */
+export const CRIT_CAP = 0.65, CRIT_OVERFLOW = 1.5;
+export function critResolve(chance: number, mul: number): { chance: number; mul: number } {
+  const ex = Math.max(0, chance - CRIT_CAP); return { chance: Math.min(CRIT_CAP, chance), mul: mul * (1 + CRIT_OVERFLOW * ex) };
+}
+/** Скорострельность: потолок ×3.2, излишек переходит в урон (80%). */
+export const RATE_CAP = 3.2, RATE_OVERFLOW = 0.8;
+export function rateResolve(mult: number): { rate: number; dmg: number } {
+  return mult <= RATE_CAP ? { rate: mult, dmg: 1 } : { rate: RATE_CAP, dmg: 1 + RATE_OVERFLOW * (mult / RATE_CAP - 1) };
+}
+export const GOLDEN_MUL = 1.5;
+export const BOSS_RANGE = 0.7;

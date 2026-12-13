@@ -14,13 +14,13 @@ import { crowdShadow } from './scene/crowdEnemies';
 const CHAMP_KINDS: string[] = ['slime', 'brute', 'golem', 'berserk', 'shield', 'titan', 'flyer', 'shaman', 'bomber', 'blinker', 'shellshed', 'caster', 'raider'];
 import { sfx, haptic } from './systems/audio';
 import { rankOf, rankScale, rankHpMul, rankGoldMul, STAGES } from './enemies';
-import { bossHpMul, resistOf, armorPierce, enemyPace, spawnGapMul, waveCount, upgradeCostCurve, summonCostCurve, bossGems, dustForWave, hpExtra, GATE_DMG, CHAMP, champCount, GEM_SURGE, GEM_CRATE, SURGE_SECONDS } from './balance';
+import { bossHpMul, resistOf, armorPierce, enemyPace, spawnGapMul, waveCount, upgradeCostCurve, summonCostCurve, bossGems, dustForWave, hpExtra, GATE_DMG, CHAMP, champCount, GEM_SURGE, GEM_CRATE, SURGE_SECONDS, ENGAGE_Z, ENGAGE_MIN_Z, SPAWN_AT, engageClassOfKind, starDmgBonus, starGoldBonus, metaBucket, critResolve, rateResolve, GOLDEN_MUL, BOSS_RANGE } from './balance';
 import { AdSDK, type AdPlacement } from './systems/ads';
 import { rollDraft, type PerkId } from './perks';
 import { META_KEYS } from './state';
 import { hasBonus, checkConquest, addXp, cmdLevel, node, setActive, addPass, rollRelicId, pm, SKINS } from './meta';
 
-export interface Unit { tier: number; idx: number; vis: UnitVisual; cd: number; recoil: number; pop: number; syn: { dmg: number; rate: number; crit: number; radius: number }; shots: number; golden: boolean; hybrid: HybridDef | null; damageDealt: number; }
+export interface Unit { ovDmg?: number; tier: number; idx: number; vis: UnitVisual; cd: number; recoil: number; pop: number; syn: { dmg: number; rate: number; crit: number; radius: number }; shots: number; golden: boolean; hybrid: HybridDef | null; damageDealt: number; }
 export interface Monster {
   kind: MonsterKind; def: MonsterDef; vis: MonsterVisual; pos: THREE.Vector3; vel: THREE.Vector3; spin: THREE.Vector3;
   hp: number; maxHp: number; speed: number; mass: number; air: boolean; slow: number; burn: number; burnDps: number;
@@ -235,19 +235,20 @@ export class Game {
     const aura = tl.aura > 0 ? 1.25 : 1;
     const diff = DIFFICULTIES[S.difficulty];
     const turbo = this.turboT > 0;
-    const dmgMul = (1 + 0.25 * u.damage) * Math.pow(1.045, u.damage) * (1 + RELICS[0].per * r.volcano) *
-      Math.pow(1.5, tl.starDmg) * (1 + 0.05 * adMil * (1 + 0.5 * node('adamp'))) * (1 + 0.02 * S.claimedUnits.length) * aura;
+    // V16: вёдра бонусов — апгрейд × мета (реликвии/звёзды/реклама/коллекция складываются, с затуханием) × тактика
+    const metaDmg = metaBucket(RELICS[0].per * r.volcano + starDmgBonus(tl.starDmg) + 0.05 * adMil * (1 + 0.5 * node('adamp')) + 0.02 * S.claimedUnits.length + (aura > 1 ? 0.25 : 0));
+    const dmgMul = (1 + 0.25 * u.damage) * Math.pow(1.045, u.damage) * metaDmg;
     return {
       dmgMul: dmgMul * adr,
-      crit: Math.min(0.7, 0.05 + 0.02 * u.crit + 0.015 * (r.storm || 0)),
+      crit: 0.05 + 0.02 * u.crit + 0.015 * (r.storm || 0), // V16: потолок 65% и перелив в крит-урон — в critResolve
       critMul: 2.5 * (1 + 0.15 * r.crown) * (hasBonus('crit') ? 1.2 : 1),
-      goldMul: (1 + 0.2 * u.gold) * Math.pow(1.05, u.gold) * (1 + 0.12 * r.magnet) * Math.pow(1.4, tl.starGold) *
-        diff.reward * (turbo ? 2 : 1) * (this.rushT > 0 ? 3 : 1) * aura * (1 + 0.03 * S.claimedBeasts.length) * (hasBonus('gold') ? 1.25 : 1),
+      goldMul: (1 + 0.2 * u.gold) * Math.pow(1.05, u.gold) * metaBucket(0.12 * r.magnet + starGoldBonus(tl.starGold) + 0.03 * S.claimedBeasts.length + (aura > 1 ? 0.25 : 0)) *
+        diff.reward * (turbo ? 2 : 1) * (this.rushT > 0 ? 3 : 1) * (hasBonus('gold') ? 1.25 : 1),
       spawnInterval: Math.max(0.35, 4.2 * Math.pow(0.91, u.spawnSpeed) / (1 + 0.06 * r.chronos) / (turbo ? 3 : 1) / (chronoSet ? 1.2 : 1)),
       rateMul: (turbo ? 2 : 1) * (1 + 0.15 * (S.perks.overclock || 0)) * adr * (1 + 0.05 * (r.thunder || 0)) * (hasBonus('speed') ? 1.15 : 1) * (chronoSet ? 1.2 : 1),
       maxHp: 100 * (1 + 0.3 * u.hp) * Math.pow(1.06, u.hp) * aura,
       regen: 0.01 + 0.002 * u.hp,
-      synergy: (1 + 0.2 * t.synergy) * (1 + (S.perks.synergy2 || 0)) * (1 + 0.15 * node('synov')),
+      synergy: 1 + 0.2 * t.synergy + 0.5 * (S.perks.synergy2 || 0) + 0.15 * node('synov'), // V16: перки в одном ведре
       blast: (1 + 0.15 * t.blast) * (1 + 0.08 * (r.magma || 0)),
       luck: t.luck,
       spawnTier: Math.min(11, 1 + u.spawnTier + tl.startTier + (pm(5) ? Math.min(4, S.prestiges - 4) : 0)),
@@ -392,7 +393,7 @@ export class Game {
     this.placeUnit(to, tier, true, golden, hid); haptic(10);
     const d = unitDef(tier);
     if (a.hybrid) this.fx.fusionBurst(toP.clone().setY(0), a.hybrid.c1, a.hybrid.c2, false);
-    if (golden) { addStat('golden'); setTimeout(() => this.hooks.banner('★ ЗОЛОТОЙ ЮНИТ!', d.name + ' T' + tier + ' · урон ×1.6', 'gold'), 250); this.fx.burst(toP.clone().setY(1.6), 0xffd34a, 60, 7, 0.16, 0.9, -4, 1); this.fx.ring(toP.clone(), 0xffd34a, 3.2, 0.6); sfx.fanfare(); }
+    if (golden) { addStat('golden'); setTimeout(() => this.hooks.banner('★ ЗОЛОТОЙ ЮНИТ!', d.name + ' T' + tier + ' · урон ×1.5', 'gold'), 250); this.fx.burst(toP.clone().setY(1.6), 0xffd34a, 60, 7, 0.16, 0.9, -4, 1); this.fx.ring(toP.clone(), 0xffd34a, 3.2, 0.6); sfx.fanfare(); }
     this.fx.beam(fromP.clone().setY(1.4), toP.clone().setY(1.4), d.glow, 0.12, 0.25);
     this.fx.burst(toP.clone().setY(1.3), d.glow, 36, 6, 0.14, 0.7, -5, 0.8);
     this.fx.burst(toP.clone().setY(1.3), 0xffffff, 14, 3, 0.1, 0.4, 0, 0.5);
@@ -644,10 +645,10 @@ export class Game {
     const kScale = stg ? stg.scale : kind === 'mite' ? 0.55 : 1;
     vis.root.scale.setScalar(kind === 'boss' ? 1.5 + bi * 0.12 : 1.3 * rankScale(eRank) * kScale * (champ ? CHAMP.scale : elite ? 1.1 : 1));
     const x = (Math.random() * 2 - 1) * (LANE_HALF - 0.6) * (kind === 'boss' ? 0.3 : 1);
-    vis.root.position.set(x, 0, SPAWN_Z - Math.random() * 2);
+    vis.root.position.set(x, 0, SPAWN_AT - Math.random() * 2); // V16: появляются в видимой части дороги
     vis.root.rotation.y = Math.PI; // мордой к бастиону
     this.world.scene.add(vis.root);
-    const hp = monsterHp(w) * def.hp * (stg ? stg.hp : 1) * this.st.diffHp * hpScale * (opt.hpMul || 1) * (kind === 'boss' ? (1 + bi * 0.2) : rankHpMul(w)) * (kind === 'boss' ? bossHpMul(w) / hpExtra(w) : 1) * (champ ? CHAMP.hp : elite ? 2.2 : 1);
+    const hp = monsterHp(w) * def.hp * (stg ? stg.hp : 1) * this.st.diffHp * hpScale * (opt.hpMul || 1) * (kind === 'boss' ? (1 + bi * 0.2) : rankHpMul(w)) * (kind === 'boss' ? bossHpMul(w) / hpExtra(w) * BOSS_RANGE : 1) * (champ ? CHAMP.hp : elite ? 2.2 : 1);
     const shadow = new THREE.Mesh(this.world.blobGeo, this.world.blobMat); crowdShadow(shadow);
     shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 1;
     const sz = (kind === 'boss' ? 3.2 : 1.3) * def.size * 1.8 * (kind === 'boss' ? 1 : rankScale(eRank)) * (champ ? CHAMP.scale : 1);
@@ -717,17 +718,20 @@ export class Game {
 
   // ================= бой =================
   frontTargets(n: number, exclude: Set<Monster> | null = null): Monster[] {
-    const list = this.monsters.filter(m => !m.dead && m.pos.z > SPAWN_Z + 1 && (!exclude || !exclude.has(m)));
+    const list = this.monsters.filter(m => !m.dead && m.pos.z >= ENGAGE_MIN_Z && // V16: не стреляем за край экрана
+      (!exclude || !exclude.has(m)));
     list.sort((a, b) => (b.pos.z + (b.boss ? 0.5 : 0)) - (a.pos.z + (a.boss ? 0.5 : 0)));
     return list.slice(0, n);
   }
   unitDamage(u: Unit): { dmg: number; crit: boolean } {
     let dmg = (u.hybrid ? 5 * Math.pow(2.55, Math.min(u.tier, 12) - 1) * u.hybrid.dmg * 0.8 : unitBaseDamage(u.tier)) * this.st.dmgMul * u.syn.dmg;
     if (u.tier > 12) dmg *= Math.pow(1.6, u.tier - 12); // бесконечный оверрайв архонта
-    if (u.golden) dmg *= 1.6;
+    if (u.golden) dmg *= GOLDEN_MUL;
     if (u.hybrid?.triple) dmg *= TRIPLE_DPS_BONUS; // V9: бонус тройного синтеза
-    const crit = Math.random() < this.st.crit + u.syn.crit + (u.hybrid?.crit || 0);
-    if (crit) dmg *= this.st.critMul;
+    dmg *= u.ovDmg || 1; // V16: скорострельность сверх ×3.2 → урон
+    const cr = critResolve(this.st.crit + u.syn.crit + (u.hybrid?.crit || 0), this.st.critMul);
+    const crit = Math.random() < cr.chance;
+    if (crit) dmg *= cr.mul;
     return { dmg, crit };
   }
   hit(m: Monster, dmg: number, crit: boolean, knock: number, from?: THREE.Vector3, showText = true) {
@@ -736,7 +740,7 @@ export class Game {
     if (m.armor > 0) dmg *= 1 - m.armor; // V11: броня панцирника
     if (m.shredT && m.shredT > 0) dmg *= 1 + (m.shred || 0); // разъеденная броня
     if (m.resist > 0 && !m.raid) { const cu = this.curUnit; dmg *= 1 - m.resist * armorPierce({ hybrid: !!(cu && cu.hybrid), golden: !!(cu && cu.golden), noUnit: !cu, slowed: m.slow > 0, corroded: (m.shredT || 0) > 0 }); } // V14: броня растёт с волной — гибриды, лёд и яд пробивают
-    const bo = this.perk('bounty'); if (bo && (m.boss || m.kind === 'golem')) dmg *= 1 + bo;
+    const bo = this.perk('bounty'); if (bo && (m.boss || m.kind === 'golem')) dmg *= 1 + 0.5 * bo;
     if (crit) { const cr = this.perk('critres'); if (cr) for (const k in this.skillCd) this.skillCd[k] = Math.max(0, this.skillCd[k] - 0.4 * cr); }
     if (m.boss) dmg *= 1 + 0.15 * node('slayer');
     if (m.aegis > 0) { // V15: щит Эгиды жреца поглощает урон раньше здоровья
@@ -803,7 +807,7 @@ export class Game {
     m.spin.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 14);
     let g = m.gold * this.st.goldMul;
     const sh = this.perk('shrapnel'); if (sh && k > 1) g *= 1 + 0.35 * sh;
-    const bo = this.perk('bounty'); if (bo && (m.boss || m.kind === 'golem')) g *= 1 + bo;
+    const bo = this.perk('bounty'); if (bo && (m.boss || m.kind === 'golem')) g *= 1 + 0.5 * bo;
     S.gold += g;
     if (m.caravan) { S.gold += g * 2; const c = 2; S.crystals += c; this.fx.text(_v.copy(m.pos).setY(3.2), '+' + c + ' 💎', 'gold big'); this.fx.coinBurst(_v.copy(m.pos).setY(1), 18); sfx.coinCascade(6); }
     if (m.chest) this.chestBurst(m);
@@ -1455,8 +1459,8 @@ export class Game {
     for (const m of this.monsters) {
       if (m.dead) continue;
       if (Math.hypot(m.pos.x - point.x, m.pos.z - point.z) < 1.5 + m.def.size * 0.4) {
-        const crit = Math.random() < this.st.crit + 0.1;
-        this.hit(m, dmg * (crit ? this.st.critMul : 1), crit, 3, point.clone().add(new THREE.Vector3(0, 0, 1)));
+        const cr = critResolve(this.st.crit + 0.1, this.st.critMul), crit = Math.random() < cr.chance;
+        this.hit(m, dmg * (crit ? cr.mul : 1), crit, 3, point.clone().add(new THREE.Vector3(0, 0, 1)));
         any = true;
       }
     }
@@ -1528,7 +1532,7 @@ export class Game {
     this.world.crate.visible = false;
     this.spawnUnit(tier, idx, true, golden);
     this.fx.shake(0.3); this.juice(0.06, 0.9); sfx.coinCascade(6);
-    this.hooks.banner(golden ? '★ ЗОЛОТОЙ МЕГА-ЯЩИК' : '🎁 МЕГА-ЯЩИК', (golden ? '★ ' : '') + unitDef(tier).name + ' (T' + tier + ')' + (golden ? ' · урон ×1.6' : ''), golden ? 'gold' : 'unit');
+    this.hooks.banner(golden ? '★ ЗОЛОТОЙ МЕГА-ЯЩИК' : '🎁 МЕГА-ЯЩИК', (golden ? '★ ' : '') + unitDef(tier).name + ' (T' + tier + ')' + (golden ? ' · урон ×1.5' : ''), golden ? 'gold' : 'unit');
   }
   async adTurbo() {
     if (!(await this.watchAd('turbo_boost'))) return;
@@ -1583,7 +1587,7 @@ export class Game {
     if (free.length) this.spawnUnit(tier, free[0], true, true);
     else { this.reserveTiers.push(tier); this.hooks.toast('🎁 Клеток нет — золотая турель ждёт в резерве'); }
     this.fx.shake(0.3); this.juice(0.06, 0.9); sfx.coinCascade(6);
-    this.hooks.banner('★ ЗОЛОТОЙ ГРУЗ', 'Золотая турель T' + tier + ' · урон ×1.6', 'gold');
+    this.hooks.banner('★ ЗОЛОТОЙ ГРУЗ', 'Золотая турель T' + tier + ' · урон ×1.5', 'gold');
     return true;
   }
   debugSecondWind() {
@@ -1746,7 +1750,7 @@ export class Game {
   raidRoll() { const d = new Date().toDateString(); if (S.raidDay !== d) { S.raidDay = d; S.raidFree = 1; S.raidAdN = 0; } }
   raidStatus() { this.raidRoll(); return { free: S.raidFree > 0, adsLeft: Math.max(0, 3 - S.raidAdN), active: !!this.raid }; }
   teamDps(): number {
-    let d = 0; for (const u of this.units) if (u) d += unitBaseDamage(u.tier) * this.st.dmgMul * (u.golden ? 1.6 : 1) * u.syn.dmg * 1.2;
+    let d = 0; for (const u of this.units) if (u) d += unitBaseDamage(u.tier) * this.st.dmgMul * (u.golden ? GOLDEN_MUL : 1) * u.syn.dmg * 1.2;
     return Math.max(d, this.dpsEma, 20);
   }
   async raidAd(): Promise<boolean> { this.raidRoll(); if (S.raidAdN >= 3 || this.raid || this.blitz) return false; if (!(await this.watchAd('raid_hunt'))) return false; S.raidAdN++; return this.startRaid(true); }
@@ -1850,11 +1854,13 @@ export class Game {
   unitDps(u: Unit): number {
     let dmg = (u.hybrid ? 5 * Math.pow(2.55, Math.min(u.tier, 12) - 1) * u.hybrid.dmg * 0.8 : unitBaseDamage(u.tier)) * this.st.dmgMul * u.syn.dmg;
     if (u.tier > 12) dmg *= Math.pow(1.6, u.tier - 12);
-    if (u.golden) dmg *= 1.6;
+    if (u.golden) dmg *= GOLDEN_MUL;
     if (u.hybrid?.triple) dmg *= TRIPLE_DPS_BONUS;
-    const cc = Math.min(1, this.st.crit + u.syn.crit + (u.hybrid?.crit || 0));
-    dmg *= 1 + cc * (this.st.critMul - 1);
-    const rate = (u.hybrid ? u.hybrid.rate : unitDef(u.tier).rate) * u.syn.rate * this.st.rateMul * this.odMul() * (this.surgeT > 0 ? 1.5 : 1);
+    const cr = critResolve(this.st.crit + u.syn.crit + (u.hybrid?.crit || 0), this.st.critMul);
+    dmg *= 1 + cr.chance * (cr.mul - 1);
+    const rr = rateResolve(u.syn.rate * this.st.rateMul * this.odMul() * (this.surgeT > 0 ? 1.5 : 1));
+    dmg *= rr.dmg;
+    const rate = (u.hybrid ? u.hybrid.rate : unitDef(u.tier).rate) * rr.rate;
     return dmg * rate;
   }
   sellValue(u: Unit): number {
@@ -1892,7 +1898,7 @@ export class Game {
     const tier = this.st.spawnTier + 2;
     this.spawnUnit(tier, idx, true, true);
     this.fx.shake(0.25); this.juice(0.05, 0.8); sfx.coinCascade(6);
-    this.hooks.banner('★ ЗОЛОТОЙ ЯЩИК', unitDef(tier).name + ' (T' + tier + ') · урон ×1.6', 'gold');
+    this.hooks.banner('★ ЗОЛОТОЙ ЯЩИК', unitDef(tier).name + ' (T' + tier + ') · урон ×1.5', 'gold');
     save(); this.hooks.dirty(); return true;
   }
   awakenUnit(idx: number): boolean {
@@ -2258,7 +2264,7 @@ export class Game {
     }
     // главная пушка цитадели
     this.cannonT -= dt * st.rateMul * this.odMul();
-    const ctg = this.boss && !this.boss.dead ? this.boss : this.frontTargets(1)[0];
+    const ctg = this.boss && !this.boss.dead && this.boss.pos.z >= ENGAGE_MIN_Z ? this.boss : this.frontTargets(1)[0];
     if (ctg) {
       const cw = this.world.cannon.getWorldPosition(_v);
       const yaw = Math.atan2(-(ctg.pos.x - cw.x), -(ctg.pos.z - cw.z));
@@ -2376,8 +2382,14 @@ export class Game {
         const h = u.vis.head;
         let diff = yaw - h.rotation.y; diff = Math.atan2(Math.sin(diff), Math.cos(diff));
         h.rotation.y += diff * Math.min(1, dt * 12);
-        u.cd -= dt * (u.hybrid ? u.hybrid.rate : d.rate) * u.syn.rate * st.rateMul * this.odMul() * (this.surgeT > 0 ? 1.5 : 1);
-        if (u.cd <= 0) { u.cd += 1; if (u.cd < -1) u.cd = 0; this.fire(u, tgt); }
+        // V16: своя дальность у класса турели (ближние / средние / дальние) и потолок скорострельности ×3.2
+        const reach = ENGAGE_Z[engageClassOfKind(u.hybrid ? (u.hybrid.triple ? 'rail' : 'mid') : d.kind)];
+        const rr = rateResolve(u.syn.rate * st.rateMul * this.odMul() * (this.surgeT > 0 ? 1.5 : 1));
+        u.ovDmg = rr.dmg;
+        if (tgt.pos.z >= reach) {
+          u.cd -= dt * (u.hybrid ? u.hybrid.rate : d.rate) * rr.rate;
+          if (u.cd <= 0) { u.cd += 1; if (u.cd < -1) u.cd = 0; this.fire(u, tgt); }
+        } else u.cd = Math.max(u.cd, 0);
       } else u.cd = Math.max(u.cd, 0);
     }
 

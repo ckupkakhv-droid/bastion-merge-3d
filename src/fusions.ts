@@ -150,4 +150,4 @@ const TRIPLE_BY_KEY: Record<string, HybridDef> = Object.fromEntries(TRIPLES.map(
 /** Рецепт тройного синтеза по трём стихиям (порядок не важен). */
 export function tripleRecipe(a: Arch[]): HybridDef | null { return a.length === 3 ? TRIPLE_BY_KEY[tkey(a)] || null : null; }
 export function tripleTier(ta: number, tb: number, tc: number): number { return Math.min(12, Math.max(ta, tb, tc) + 2); }
-export const TRIPLE_DPS_BONUS = 1.75;
+export const TRIPLE_DPS_BONUS = 1.55;
