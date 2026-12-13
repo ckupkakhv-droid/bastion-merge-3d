@@ -13,6 +13,7 @@ import { makeUnit, makeMonster, type UnitVisual, type MonsterVisual } from './sc
 import { crowdShadow } from './scene/crowdEnemies';
 const CHAMP_KINDS: string[] = ['slime', 'brute', 'golem', 'berserk', 'shield', 'titan', 'flyer', 'shaman', 'bomber', 'blinker', 'shellshed', 'caster', 'raider'];
 import { sfx, haptic } from './systems/audio';
+import { iconize } from './ui/icons';
 import { rankOf, rankScale, rankHpMul, rankGoldMul, STAGES } from './enemies';
 import { bossHpMul, resistOf, armorPierce, enemyPace, spawnGapMul, waveCount, upgradeCostCurve, summonCostCurve, bossGems, dustForWave, hpExtra, GATE_DMG, CHAMP, champCount, GEM_SURGE, GEM_CRATE, SURGE_SECONDS, ENGAGE_Z, ENGAGE_MIN_Z, SPAWN_AT, engageClassOfKind, starDmgBonus, starGoldBonus, metaBucket, critResolve, rateResolve, GOLDEN_MUL, BOSS_RANGE } from './balance';
 import { AdSDK, type AdPlacement } from './systems/ads';
@@ -103,6 +104,11 @@ export const MILESTONES: { wave: number; text: string; icon: string; key: string
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 
+// V17: умные подсказки слияния
+export type FuseKind = 'merge' | 'hyb' | 'tri';
+export interface FuseOutcome { kind: FuseKind; name: string; icon: string; tier: number; tag: string; desc: string; isNew: boolean; legendary: boolean; c: number; }
+export const HINT_COL: Record<FuseKind, number> = { merge: 0x2effb4, hyb: 0xffb02e, tri: 0xd25cff };
+
 export class Game {
   world: World; fx: FX; hooks!: GameHooks;
   units: (Unit | null)[] = new Array(12).fill(null);
@@ -150,7 +156,8 @@ export class Game {
   arena: { kind: ArenaKind; t: number; max: number; n: number; nextT: number; marks: { pos: THREE.Vector3; t: number }[] } | null = null;
   arenaPendingT = 0; surgeT = 0; awakenAdAt = 0; arenaCount = 0;
   chestVis: THREE.Group | null = null; chestMon: Monster | null = null;
-  crossTiles: number[] = [];
+  hintKinds = new Map<number, FuseKind>(); hintBadges: HTMLElement[] = [];
+  mpv: HTMLElement | null = null; mpvKey = ''; mpvTimer = 0;
   draftOpen = false;
   // V7: серия убийств, «Сверхзаряд», тап-пушка цитадели
   combo = 0; comboT = 0; comboBest = 0; overT = 0; overN = 0; tapCannonCd = 0; tapAimT = 0; tapCannonShots = 0; bossPokes = 0;
@@ -415,6 +422,7 @@ export class Game {
     }
     this.discover(tier);
     if (S.tutorial < 2) S.tutorial = 2;
+    if (S.ftue === 0) S.ftue = 1;
     this.crossHint();
     this.hooks.dirty();
   }
@@ -437,6 +445,7 @@ export class Game {
     this.discoverHybrid(h);
     this.discover(tier);
     if (S.tutorial < 2) S.tutorial = 2;
+    if (S.ftue < 9) S.ftue = 9;
     this.hooks.dirty();
   }
   discoverHybrid(h: HybridDef) {
@@ -493,6 +502,7 @@ export class Game {
     this.discoverTriple(h);
     this.discover(tier);
     if (S.tutorial < 2) S.tutorial = 2;
+    if (S.ftue < 9) S.ftue = 9;
     this.hooks.dirty();
   }
   discoverTriple(h: HybridDef) {
@@ -520,7 +530,7 @@ export class Game {
   }
   /** Подсказка один раз: на поле есть пара для скрещивания. */
   crossHint() {
-    if (S.stats.hybHint) return;
+    if (S.stats.hybHint || S.ftue < 9) return;
     const open = this.openSlots();
     for (const i of open) for (const j of open) if (i < j && this.crossOf(i, j)) { S.stats.hybHint = 1; this.hooks.toast('🧬 Перетащи РАЗНЫЕ турели друг на друга — получится гибрид!'); return; }
   }
@@ -1826,7 +1836,7 @@ export class Game {
     fresh.adsWatched = keep.adsWatched; fresh.adStats = keep.adStats; fresh.goldenDropWave = keep.goldenDropWave; fresh.maxWave = keep.maxWave; fresh.difficulty = keep.difficulty;
     fresh.muted = keep.muted; fresh.prestiges = keep.prestiges + 1; fresh.seenUnlocks = keep.seenUnlocks;
     fresh.autoSpawnOn = keep.autoSpawnOn; fresh.autoMergeOn = keep.autoMergeOn; fresh.autoCastOn = keep.autoCastOn;
-    fresh.tutorial = 2; fresh.blitzReadyAt = keep.blitzReadyAt;
+    fresh.tutorial = 2; fresh.ftue = 9; fresh.blitzReadyAt = keep.blitzReadyAt;
     for (const k of META_KEYS) (fresh as any)[k] = (keep as any)[k];
     fresh.cmdXp += 300; fresh.relicShards += 0;
     setState(fresh);
@@ -2023,11 +2033,11 @@ export class Game {
   }
   onMove(x: number, y: number) {
     const d = this.drag; if (!d) return;
-    if (!d.moving && Math.hypot(x - d.sx, y - d.sy) > 10) { d.moving = true; this.select(-1); this.highlightFor(d.idx); }
+    if (!d.moving && Math.hypot(x - d.sx, y - d.sy) > 10) { d.moving = true; this.select(-1); this.highlightFor(d.idx); this.showMergePreview(d.idx, -1); }
     if (d.moving) {
       const u = this.units[d.idx]; if (!u) { this.drag = null; return; }
       const p = this.ray(x, y).intersectPlane(this.world.deckPlane, _v2);
-      if (p) { u.vis.root.position.set(p.x - this.world.gridGroup.position.x, 1.6, p.z); this.crossPreview(d.idx, this.tileAt(x, y), u.vis.root.position); }
+      if (p) { u.vis.root.position.set(p.x - this.world.gridGroup.position.x, 1.6, p.z); const to = this.tileAt(x, y); this.crossPreview(d.idx, to, u.vis.root.position); this.showMergePreview(d.idx, to); }
     }
   }
   onUp(x: number, y: number) {
@@ -2037,11 +2047,14 @@ export class Game {
     const u = this.units[d.idx];
     if (d.moving) {
       const to = this.tileAt(x, y);
+      const out = to >= 0 && to !== d.idx && this.openSlots().includes(to) ? this.fusionOutcome(d.idx, to) : null;
       this.clearHighlights();
       if (u) { const p = this.world.tileLocal(d.idx); u.vis.root.position.set(p.x, 0.96, p.z); }
-      if (to >= 0 && to !== d.idx) this.moveUnit(d.idx, to);
+      const res = to >= 0 && to !== d.idx ? this.moveUnit(d.idx, to) : 'none';
+      this.hideMergePreview(out && (res === 'merge' || res === 'cross' || res === 'triple') ? out : null);
       return;
     }
+    this.hideMergePreview(null);
     // тап-выбор
     if (this.selected < 0) this.select(d.idx);
     else if (this.selected === d.idx) this.select(-1);
@@ -2053,22 +2066,97 @@ export class Game {
     if (idx >= 0) { this.highlightFor(idx); sfx.click(); }
     this.hooks.inspect(idx);
   }
-  onboardPulse(idxs: number[] | null) {
+  onboardPulse(idxs: number[] | null, color = 0xffe27a) {
     if (this.drag || this.selected >= 0) return;
+    const k = 0.75 + 0.35 * Math.sin(this.time * 6);
     for (const i of this.openSlots()) {
       const hl = this.world.tileHighlights[i]; const on = !!idxs && idxs.includes(i);
-      hl.visible = on && Math.sin(this.time * 7) > -0.3;
-      if (on) (hl.material as THREE.MeshBasicMaterial).color.set(0xffe27a);
+      hl.visible = on;
+      if (on) (hl.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(k);
     }
+  }
+  /** V17: что получится, если положить турель from на to (тот же порядок, что в moveUnit). */
+  fusionOutcome(from: number, to: number): FuseOutcome | null {
+    const a = this.units[from], b = this.units[to];
+    if (!a || !b || from === to) return null;
+    const tri = this.tripleOf(from, to);
+    if (tri) { const c = this.units[tri.c]!; return { kind: 'tri', name: tri.h.name, icon: tri.h.icon, tier: tripleTier(a.tier, b.tier, c.tier), tag: 'ТРОЙНОЙ СИНТЕЗ', desc: (tri.h.formula ? tri.h.formula + ' · ' : '') + tri.h.desc, isNew: !S.discoveredTriples.includes(tri.h.id), legendary: true, c: tri.c }; }
+    if (this.canMerge(from, to)) {
+      const t = a.tier + 1;
+      if (a.hybrid) return { kind: 'merge', name: a.hybrid.name, icon: a.hybrid.icon, tier: t, tag: 'СЛИЯНИЕ · T' + t, desc: a.hybrid.desc, isNew: false, legendary: !!a.hybrid.legendary, c: -1 };
+      const d = unitDef(t);
+      return { kind: 'merge', name: t <= 12 ? d.name : d.name + '+', icon: d.icon, tier: t, tag: 'СЛИЯНИЕ · T' + t, desc: d.desc, isNew: !S.discovered.includes(t), legendary: false, c: -1 };
+    }
+    const h = this.crossOf(from, to);
+    if (h) return { kind: 'hyb', name: h.name, icon: h.icon, tier: crossTier(a.tier, b.tier), tag: h.legendary ? 'ЛЕГЕНДАРНЫЙ ГИБРИД' : 'ГИБРИД', desc: h.desc, isNew: !S.discoveredHybrids.includes(h.id), legendary: !!h.legendary, c: -1 };
+    return null;
   }
   highlightFor(idx: number) {
     const u = this.units[idx]; if (!u) return;
+    this.hintKinds.clear();
     for (const i of this.openSlots()) {
       const hl = this.world.tileHighlights[i];
-      if (i === idx) { hl.visible = true; (hl.material as THREE.MeshBasicMaterial).color.set(0xffffff); }
-      else if (this.canMerge(idx, i)) { hl.visible = true; (hl.material as THREE.MeshBasicMaterial).color.set(0x5affa0); }
-      else if (this.crossOf(idx, i) || this.tripleOf(idx, i)) this.crossTiles.push(i);
+      if (i === idx) { hl.visible = true; (hl.material as THREE.MeshBasicMaterial).color.set(0x8a96b8); continue; }
+      const o = this.fusionOutcome(idx, i);
+      if (o) { this.hintKinds.set(i, o.kind); hl.visible = true; (hl.material as THREE.MeshBasicMaterial).color.set(HINT_COL[o.kind]); }
     }
+    this.placeHintBadges(idx);
+  }
+  /** Экранная точка клетки (px). */
+  cellScreen(idx: number, y = 1.2, dz = 0): { x: number; y: number } {
+    const p = this.world.tileWorld(idx); p.y = y; p.z += dz;
+    const v = p.project(this.world.camera);
+    return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight };
+  }
+  /** Верхняя кромка открытой сетки на экране (над ней — превью и подсказки, не под пальцем). */
+  boardTopY(): number { let m = innerHeight; for (const i of this.openSlots()) m = Math.min(m, this.cellScreen(i, 2.6).y); return Math.max(150, m - 8); }
+  placeHintBadges(from: number) {
+    this.clearHintBadges();
+    const hud = document.getElementById('hud'); if (!hud) return;
+    for (const [i, kd] of this.hintKinds) {
+      const o = this.fusionOutcome(from, i); if (!o) continue;
+      const el = document.createElement('div');
+      el.className = 'fz-badge ' + kd + (o.isNew ? ' new' : '');
+      el.textContent = o.isNew && kd !== 'merge' ? 'НОВЫЙ' : kd === 'merge' ? 'T' + o.tier : kd === 'hyb' ? 'ГИБРИД' : 'СИНТЕЗ';
+      const p = this.cellScreen(i, 0.9, 0.72);
+      el.style.left = p.x.toFixed(0) + 'px'; el.style.top = p.y.toFixed(0) + 'px';
+      hud.appendChild(el); this.hintBadges.push(el);
+    }
+  }
+  clearHintBadges() { for (const e of this.hintBadges) e.remove(); this.hintBadges = []; }
+  /** V17: живое превью результата — карточка над сеткой. to < 0 — сводка по совместимым целям. */
+  showMergePreview(from: number, to: number) {
+    if (!this.mpv) { this.mpv = document.createElement('div'); this.mpv.id = 'mpv'; document.getElementById('hud')!.appendChild(this.mpv); }
+    const el = this.mpv;
+    clearTimeout(this.mpvTimer);
+    const o = to >= 0 && to !== from && this.openSlots().includes(to) ? this.fusionOutcome(from, to) : null;
+    const key = o ? o.kind + ':' + to + ':' + o.name + ':' + o.c : 'sum:' + from + ':' + this.hintKinds.size;
+    if (key !== this.mpvKey) {
+      this.mpvKey = key;
+      if (o) {
+        el.className = 'on ' + o.kind + (o.isNew ? ' isnew' : '') + (o.legendary && o.kind === 'hyb' ? ' leg' : '');
+        el.innerHTML = '<div class="mp-ic">' + iconize(o.icon) + '</div><div class="mp-b"><div class="mp-h"><span class="mp-tag">' + o.tag + '</span>' + (o.isNew ? '<span class="mp-new">НОВЫЙ!</span>' : '') + '</div>'
+          + '<div class="mp-n">' + o.name + ' <small>T' + o.tier + '</small></div><div class="mp-d">' + o.desc + '</div></div>';
+        sfx.tap();
+      } else {
+        let m = 0, hy = 0, tr = 0; for (const k of this.hintKinds.values()) { if (k === 'merge') m++; else if (k === 'hyb') hy++; else tr++; }
+        el.className = 'on sum';
+        el.innerHTML = m + hy + tr === 0 ? '<div class="mp-b"><div class="mp-n">Пар нет</div><div class="mp-d">Перемести турель на свободную клетку</div></div>'
+          : '<div class="mp-b"><div class="mp-n">Тащи на подсветку</div><div class="mp-chips">' + (m ? '<span class="chip merge">' + m + ' · слияние</span>' : '') + (hy ? '<span class="chip hyb">' + hy + ' · гибрид</span>' : '') + (tr ? '<span class="chip tri">' + tr + ' · синтез</span>' : '') + '</div></div>';
+      }
+    }
+    el.style.top = this.boardTopY().toFixed(0) + 'px';
+  }
+  hideMergePreview(done: FuseOutcome | null) {
+    const el = this.mpv; if (!el) return;
+    clearTimeout(this.mpvTimer);
+    if (done) {
+      this.mpvKey = 'done';
+      el.className = 'on done ' + done.kind;
+      el.innerHTML = '<div class="mp-ic">' + iconize(done.icon) + '</div><div class="mp-b"><div class="mp-h"><span class="mp-tag">' + (done.kind === 'merge' ? 'ГОТОВО' : 'СОЗДАНО') + '</span></div><div class="mp-n">' + done.name + ' <small>T' + done.tier + '</small></div></div>';
+      haptic(done.kind === 'merge' ? 6 : 14);
+      this.mpvTimer = setTimeout(() => { if (this.mpvKey === 'done' && this.mpv) { this.mpv.className = ''; this.mpvKey = ''; } }, 750) as unknown as number;
+    } else { el.className = ''; this.mpvKey = ''; }
   }
   // ---------- V9: скульптурные 3D-снаряды ----------
   projShape(p: Projectile): ProjShape {
@@ -2141,33 +2229,13 @@ export class Game {
       else { this.xArc2.geometry.dispose(); this.xArc2.geometry = g2; }
       (this.xArc2.material as THREE.MeshBasicMaterial).color.set(h.c2);
       this.xArc2.visible = true;
-      for (const i of this.xTri) if (i !== to && i !== tri.c && !this.crossTiles.includes(i)) this.world.tileHighlights[i].visible = false;
+      for (const i of this.xTri) if (i !== to && i !== tri.c && !this.hintKinds.has(i)) { this.world.tileHighlights[i].visible = false; this.world.tileHighlights[i].scale.setScalar(1); }
       this.xTri = [to, tri.c];
     } else {
       if (this.xArc2) this.xArc2.visible = false; this.xCurve2 = null;
-      for (const i of this.xTri) if (!this.crossTiles.includes(i)) this.world.tileHighlights[i].visible = false;
+      for (const i of this.xTri) if (!this.hintKinds.has(i)) { this.world.tileHighlights[i].visible = false; this.world.tileHighlights[i].scale.setScalar(1); }
       this.xTri = [];
     }
-    const ua = this.units[from]!, ub = this.units[to]!;
-    const known = tri ? S.discoveredTriples.includes(h.id) : S.discoveredHybrids.includes(h.id);
-    const key = h.id + ':' + to + ':' + (tri ? tri.c : -1);
-    if (!this.xPill) { this.xPill = document.createElement('div'); this.xPill.id = 'xpill'; document.getElementById('hud')!.appendChild(this.xPill); }
-    if (key !== this.xKey) {
-      this.xKey = key;
-      if (tri) {
-        const uc = this.units[tri.c]!;
-        this.xPill.textContent = known ? '🔱 ' + h.name + ' T' + tripleTier(ua.tier, ub.tier, uc.tier) : '🔱 ТРОЙНОЙ СИНТЕЗ! (' + h.formula + ' → НОВЫЙ +10 💎)';
-        this.xPill.className = 'on tri ' + (known ? 'known' : 'new');
-      } else {
-        this.xPill.textContent = known ? '🧬 ' + h.name + ' T' + crossTier(ua.tier, ub.tier) : '✨ НОВЫЙ ГИБРИД! (+5 💎)';
-        this.xPill.className = 'on ' + (known ? 'known' : 'new') + (h.legendary ? ' leg' : '');
-      }
-      sfx.tap();
-    }
-    const v = b.clone().setY(3.4).project(this.world.camera);
-    const pw = this.xPill.offsetWidth || 240; // V9: не выходить за края экрана
-    this.xPill.style.left = Math.max(pw / 2 + 6, Math.min(innerWidth - pw / 2 - 6, (v.x * 0.5 + 0.5) * innerWidth)).toFixed(0) + 'px';
-    this.xPill.style.top = ((-v.y * 0.5 + 0.5) * innerHeight).toFixed(0) + 'px';
     this.xTarget = to;
     this.animCrossPreview();
   }
@@ -2192,14 +2260,13 @@ export class Game {
   }
   hideCrossPreview() {
     if (this.xArc) this.xArc.visible = false; if (this.xBeads) this.xBeads.visible = false; if (this.xArc2) this.xArc2.visible = false;
-    for (const i of this.xTri) if (!this.crossTiles.includes(i)) { this.world.tileHighlights[i].visible = false; this.world.tileHighlights[i].scale.setScalar(1); }
+    for (const i of this.xTri) if (!this.hintKinds.has(i)) { this.world.tileHighlights[i].visible = false; this.world.tileHighlights[i].scale.setScalar(1); }
     this.xTri = []; this.xCurve2 = null;
-    if (this.xPill) this.xPill.className = '';
     this.xTarget = -1; this.xKey = ''; this.xCurve = null;
   }
   /** V8: визуальный множитель эффектов по тиру. */
   tierFx(tier: number) { return tier >= 10 ? 2.0 : tier >= 7 ? 1.5 : tier >= 4 ? 1.12 : 0.8; }
-  clearHighlights() { this.crossTiles = []; for (const hl of this.world.tileHighlights) { hl.visible = false; hl.scale.setScalar(1); } }
+  clearHighlights() { this.hintKinds.clear(); this.clearHintBadges(); for (const hl of this.world.tileHighlights) { hl.visible = false; hl.scale.setScalar(1); } }
 
   // ================= главный цикл =================
   update(dt: number) {
@@ -2572,7 +2639,7 @@ export class Game {
       if (this.selected === u.idx) u.vis.root.position.y = 0.96 + 0.2 + Math.sin(t * 8) * 0.06;
       else if (!(this.drag && this.drag.moving && this.drag.idx === u.idx)) u.vis.root.position.y = 0.96;
     }
-    if (this.crossTiles.length) { const k = 0.5 + 0.5 * Math.sin(t * 9); for (const i of this.crossTiles) { const hl = this.world.tileHighlights[i]; hl.visible = true; (hl.material as THREE.MeshBasicMaterial).color.setRGB(0.25 + 0.75 * k, 1 - 0.6 * k, 1); hl.scale.setScalar(1 + 0.08 * Math.sin(t * 9)); } }
+    if (this.hintKinds.size) { const k = 0.5 + 0.5 * Math.sin(t * 7); for (const [i, kd] of this.hintKinds) { if (this.xTri.includes(i)) continue; const hl = this.world.tileHighlights[i]; hl.visible = true; (hl.material as THREE.MeshBasicMaterial).color.set(HINT_COL[kd]).multiplyScalar(i === this.xTarget ? 1.5 : 0.7 + 0.4 * k); } }
     for (const l of this.world.linkGroup.children) { const mm = (l as THREE.Mesh).material as THREE.MeshBasicMaterial; mm.opacity = 0.55 + Math.sin(t * 6) * 0.3; }
     const turbo = this.turboT > 0;
     const trm = this.world.turboRing.material as THREE.MeshBasicMaterial;

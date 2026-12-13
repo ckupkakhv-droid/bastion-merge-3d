@@ -46,6 +46,7 @@ export interface SaveState {
   blitzReadyAt: number;
   seenUnlocks: string[];
   tutorial: number;
+  ftue: number;          // V17: первые 60 секунд — 0 призыв/слияние, 1 гибрид, 9 пройдено
   perks: Record<string, number>;
   draftDue: number;      // волна, для которой ожидается выбор перка (0 = нет)
   shield: number;
@@ -101,6 +102,7 @@ export function freshState(): SaveState {
     blitzReadyAt: 0,
     seenUnlocks: [],
     tutorial: 0,
+    ftue: 0,
     perks: {}, draftDue: 0, shield: 0, perkDrafts: 0,
     cmdXp: 0, cmdNodes: {}, relicShards: 0, conquered: [], tributeAt: Date.now(),
     passPts: 0, passClaimed: [], passAdDay: '', passAdN: 0, skins: [], skin: '', megaTokens: 0,
@@ -148,6 +150,10 @@ export function migrate(raw: any): SaveState {
   out.adStats = { total: Number(as.total) || Number(raw.adsWatched) || 0, by: { ...(as.by || {}) }, lastAt: Number(as.lastAt) || 0 };
   out.lastActiveAt = Number(raw.lastActiveAt) || Number(raw.lastSave) || Date.now();
   out.revivedRun = !!raw.revivedRun; out.goldenDropWave = Number.isFinite(raw.goldenDropWave) ? raw.goldenDropWave : -99;
+  // V17: обучение первых 60 секунд — опытным игрокам не показываем
+  const fus = (Array.isArray(raw.discoveredHybrids) ? raw.discoveredHybrids.length : 0) + (Array.isArray(raw.discoveredTriples) ? raw.discoveredTriples.length : 0);
+  if (typeof raw.ftue !== 'number') out.ftue = 0;
+  if (out.ftue < 9 && ((raw.wave || 1) > 2 || (raw.maxWave || 1) > 2 || fus > 0 || (raw.prestiges || 0) > 0)) out.ftue = 9;
   out.version = SAVE_VERSION;
   return out as SaveState;
 }

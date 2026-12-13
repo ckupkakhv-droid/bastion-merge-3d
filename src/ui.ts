@@ -867,6 +867,68 @@ export class UI implements GameHooks {
 
   // ================= обновление HUD =================
   onbPulse = false; comboEl: HTMLElement | null = null;
+  // ================= V17: обучение первых 60 секунд =================
+  ftueEl: HTMLElement | null = null; ftueGuide: HTMLElement | null = null; ftueKey = '';
+  ftueHide() {
+    if (this.ftueEl) this.ftueEl.className = '';
+    if (this.ftueGuide) this.ftueGuide.className = '';
+    $('spawn').classList.remove('ftue-glow');
+    if (this.onbPulse) { this.g.onboardPulse(null); this.onbPulse = false; }
+    this.ftueKey = '';
+  }
+  ftueSkip() { S.ftue = 9; save(); this.ftueHide(); sfx.click(); }
+  ftueTick() {
+    const g = this.g;
+    const hint = $('hint'); if (hint.className !== 'hint') hint.className = 'hint';
+    if (S.ftue < 9 && (S.wave >= 4 || S.discoveredHybrids.length > 0 || S.discoveredTriples.length > 0)) S.ftue = 9;
+    if (S.ftue >= 9 || this.modalOpen || !!this.tab || g.paused || g.draftOpen || g.defeated || !!g.drag || g.selected >= 0) { this.ftueHide(); return; }
+    if (!this.ftueEl) {
+      const el = document.createElement('div'); el.id = 'ftue';
+      el.innerHTML = '<b class="ft-n"></b><span class="ft-t"></span><button class="ft-skip" type="button">Пропустить</button>';
+      el.querySelector('.ft-skip')!.addEventListener('pointerdown', e => e.stopPropagation());
+      el.querySelector('.ft-skip')!.addEventListener('click', e => { e.stopPropagation(); this.ftueSkip(); });
+      $('hud').appendChild(el); this.ftueEl = el;
+      const gd = document.createElement('div'); gd.id = 'ftueGuide'; gd.innerHTML = '<i class="fg-line"></i><i class="fg-orb"></i><i class="fg-orb o2"></i>';
+      $('hud').appendChild(gd); this.ftueGuide = gd;
+    }
+    const open = g.openSlots();
+    let step = 1, pair: number[] | null = null;
+    if (S.ftue === 0) {
+      for (const i of open) { if (pair) break; for (const j of open) if (i < j && g.canMerge(i, j) && !g.units[i]!.hybrid) { pair = [i, j]; break; } }
+      if (pair) step = 2;
+    } else {
+      step = 3;
+      for (const i of open) { if (pair) break; for (const j of open) if (i < j && g.crossOf(i, j)) { pair = [i, j]; break; } }
+      if (!pair) { this.ftueHide(); return; }
+    }
+    if (step === 1 && g.emptySlots().length === 0) { this.ftueHide(); return; }
+    const el = this.ftueEl!, gd = this.ftueGuide!;
+    const txt = step === 1 ? 'Нажми <b>ПРИЗВАТЬ</b>, чтобы поставить турель' : step === 2 ? 'Перетащи <b>одинаковые</b> турели друг на друга' : 'Попробуй гибрид! Соедини <b>разные</b> турели с <b class="gold">золотой</b> подсветкой';
+    const key = step + ':' + (pair ? pair.join(',') : '');
+    if (key !== this.ftueKey) {
+      this.ftueKey = key;
+      el.className = 'on s' + step; el.dataset.step = String(step);
+      el.querySelector('.ft-n')!.textContent = step + '/3';
+      el.querySelector('.ft-t')!.innerHTML = txt;
+    }
+    $('spawn').classList.toggle('ftue-glow', step === 1);
+    if (step === 1) {
+      const r = $('spawn').getBoundingClientRect();
+      el.style.top = (r.top - 16).toFixed(0) + 'px';
+      gd.className = '';
+      if (this.onbPulse) { g.onboardPulse(null); this.onbPulse = false; }
+      return;
+    }
+    el.style.top = g.boardTopY().toFixed(0) + 'px';
+    const pa = g.cellScreen(pair![0], 1.3), pb = g.cellScreen(pair![1], 1.3);
+    const dx = pb.x - pa.x, dy = pb.y - pa.y;
+    gd.className = 'on ' + (step === 2 ? 'merge' : 'hyb');
+    gd.style.left = pa.x.toFixed(0) + 'px'; gd.style.top = pa.y.toFixed(0) + 'px';
+    gd.style.setProperty('--dx', dx.toFixed(0) + 'px'); gd.style.setProperty('--dy', dy.toFixed(0) + 'px');
+    const ln = gd.querySelector('.fg-line') as HTMLElement;
+    ln.style.width = Math.hypot(dx, dy).toFixed(0) + 'px'; ln.style.transform = 'rotate(' + Math.atan2(dy, dx).toFixed(3) + 'rad)';
+    g.onboardPulse(pair, step === 2 ? 0x2effb4 : 0xffb02e); this.onbPulse = true;
+  }
   update(dt: number) {
     const g = this.g; const st = g.st;
     this.hudT -= dt; this.drawT -= dt;
@@ -971,16 +1033,8 @@ export class UI implements GameHooks {
     const nt = Math.min(maxT + 1, 99);
     const nd = unitDef(Math.min(nt, 12));
     $('nextTier').innerHTML = '<span class="nt-ic">' + nd.icon + '</span><b>T' + nt + '</b>' + (nt <= 12 ? nd.short : 'Архонт+');
-    // подсказки обучения
-    const hint = $('hint');
-    if ((S.stats.merges || 0) === 0 && S.prestiges === 0) {
-      const byT = new Map<number, number[]>();
-      for (const u of g.units) if (u) { const l = byT.get(u.tier) || []; l.push(u.idx); byT.set(u.tier, l); }
-      const pair = [...byT.values()].find(l => l.length >= 2);
-      if (pair && (S.stats.spawns || 0) > 0) { hint.textContent = '✨ Соедини два одинаковых юнита!'; hint.className = 'hint on up merge'; g.onboardPulse(pair.slice(0, 2)); this.onbPulse = true; }
-      else if (g.units.filter(Boolean).length < 3 && g.emptySlots().length > 0) { if (hint.className !== 'hint on spawn') { hint.textContent = '👆 Нажми, чтобы призвать юнита'; hint.className = 'hint on spawn'; } if (this.onbPulse) { g.onboardPulse(null); this.onbPulse = false; } }
-      else { if (hint.className !== 'hint') hint.className = 'hint'; if (this.onbPulse) { g.onboardPulse(null); this.onbPulse = false; } }
-    } else { if (hint.className !== 'hint') hint.className = 'hint'; if (this.onbPulse) { g.onboardPulse(null); this.onbPulse = false; } }
+    // V17: плавный старт первых 60 секунд (неблокирующие подсказки)
+    this.ftueTick();
     // V8: умная подсветка рекламных медальонов в моменты напряжения
     { const tense = S.bastionHp < g.st.maxHp * 0.65 || !!g.boss;
       const tb2 = $('btnTurbo'), mg2 = $('btnMega');

@@ -206,6 +206,7 @@ export class World {
     this.scene.add(this.bastion);
     this.bastion.add(this.trimGroup);
     const tileTex = tileTexture();
+    const frameTex = cellFrameTexture();
     const socketMat = new THREE.MeshStandardMaterial({ color: 0x9aa6bc, roughness: 0.28, metalness: 0.85, flatShading: true });
     for (let r = 0; r < GRID_ROWS; r++) for (let c = 0; c < GRID_COLS; c++) {
       const m = new THREE.MeshStandardMaterial({ map: tileTex, color: 0xdfe8f5, roughness: 0.5, metalness: 0.2, emissive: 0x000000 });
@@ -216,8 +217,9 @@ export class World {
       t.userData.idx = r * GRID_COLS + c;
       t.visible = false;
       this.gridGroup.add(t); this.tiles.push(t); this.tileMats.push(m);
-      const hl = new THREE.Mesh(new THREE.TorusGeometry(TILE * 0.42, 0.06, 6, 32), new THREE.MeshBasicMaterial({ color: 0x5affa0, transparent: true, opacity: 0.9, toneMapped: false }));
-      hl.rotation.x = Math.PI / 2; hl.position.copy(t.position); hl.position.y = 1.0; hl.visible = false;
+      // V17: светящаяся рамка-фаска клетки вместо кольца (тон задаёт материал)
+      const hl = new THREE.Mesh(new THREE.PlaneGeometry(PAD * 1.1, PAD * 1.1), new THREE.MeshBasicMaterial({ map: frameTex, color: 0x5affa0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      hl.rotation.x = -Math.PI / 2; hl.position.copy(t.position); hl.position.y = 1.0; hl.visible = false; hl.renderOrder = 4;
       this.gridGroup.add(hl); this.tileHighlights.push(hl);
     }
     this.frameMesh = new THREE.Mesh(new THREE.BufferGeometry(), socketMat); this.frameMesh.receiveShadow = true; this.frameMesh.castShadow = false; this.frameMesh.frustumCulled = false; this.gridGroup.add(this.frameMesh);
@@ -790,7 +792,7 @@ export class World {
     }
     this.lockMarker.children[0].scale.setScalar(0.92 + Math.sin(t * 3) * 0.05);
     this.lockMarker.rotation.y = 0;
-    for (const hl of this.tileHighlights) if (hl.visible) { hl.rotation.z = t * 2; hl.scale.setScalar(1 + Math.sin(t * 8) * 0.06); }
+    for (const hl of this.tileHighlights) if (hl.visible) hl.scale.setScalar(1 + Math.sin(t * 6) * 0.035);
     this.bastion.traverse(o => {
       if (o.userData.flag) o.rotation.y = Math.sin(t * 3 + o.position.x) * 0.3;
       if (o.userData.spin) o.rotation.z = t;
@@ -846,4 +848,18 @@ export class World {
     this.ambMat.opacity = m === 'crystal' ? 0.5 + Math.sin(t * 3) * 0.3 : 0.8;
     this.punch = Math.max(0, this.punch - dt * 4);
   }
+}
+
+/** V17: мягкая светящаяся рамка клетки со скруглёнными углами (белая, тонируется цветом материала). */
+function cellFrameTexture(): THREE.CanvasTexture {
+  const n = 128, cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const c = cv.getContext('2d')!;
+  const rr = (x: number, y: number, w: number, h: number, r: number) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  const g = c.createRadialGradient(n / 2, n / 2, n * 0.15, n / 2, n / 2, n * 0.62);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,0.22)');
+  rr(10, 10, n - 20, n - 20, 18); c.fillStyle = g; c.fill();
+  c.shadowColor = '#fff'; c.shadowBlur = 10; c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,0.95)';
+  rr(10, 10, n - 20, n - 20, 18); c.stroke();
+  c.shadowBlur = 0; c.lineWidth = 1.5; c.strokeStyle = 'rgba(255,255,255,0.6)'; rr(17, 17, n - 34, n - 34, 13); c.stroke();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
